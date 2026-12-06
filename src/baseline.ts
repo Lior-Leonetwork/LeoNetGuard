@@ -14,7 +14,12 @@ export function emptyBaseline(): Baseline {
 
 export function loadBaseline(path: string): Baseline {
   if (!existsSync(path)) return emptyBaseline();
-  const json = JSON.parse(readFileSync(path, "utf8")) as Baseline;
+  let json: Baseline;
+  try {
+    json = JSON.parse(readFileSync(path, "utf8")) as Baseline;
+  } catch (err) {
+    throw new Error(`Could not parse baseline ${path}: ${(err as Error).message}`);
+  }
   if (json.version !== 1 || typeof json.servers !== "object") {
     throw new Error(`Unsupported baseline format in ${path}`);
   }

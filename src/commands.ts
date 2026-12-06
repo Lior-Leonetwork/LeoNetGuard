@@ -5,7 +5,7 @@ import { diffServer, touchedNames, type ServerDiff } from "./diff.js";
 import { discover } from "./discover.js";
 import { EXIT, header, printFindings, printServerDiff } from "./report.js";
 import { maxSeverity, runRules } from "./rules/index.js";
-import { stripControl } from "./sanitize.js";
+import { oneLine } from "./sanitize.js";
 import { snapshotServer } from "./snapshot.js";
 import type { ClientName, Finding, ServerSpec, Snapshot } from "./types.js";
 
@@ -75,7 +75,7 @@ async function snapshotAll(specs: ServerSpec[], opts: CommonOptions): Promise<Sn
   return settled.map((r, i) =>
     r.status === "fulfilled"
       ? { spec: specs[i]!, snap: r.value }
-      : { spec: specs[i]!, error: stripControl((r.reason as Error)?.message ?? String(r.reason)) },
+      : { spec: specs[i]!, error: oneLine((r.reason as Error)?.message ?? String(r.reason)) },
   );
 }
 
@@ -86,7 +86,7 @@ function discoverOrReport(opts: CommonOptions, out: (l?: string) => void) {
     cwd: opts.cwd,
     allProjects: opts.allProjects,
   });
-  for (const e of errors) out(pc.yellow(`! ${e}`));
+  for (const e of errors) out(pc.yellow(`! ${oneLine(e)}`));
   return { servers, errors };
 }
 
@@ -121,13 +121,17 @@ async function maybeApprove(
   return ok;
 }
 
+/** JSON for --json output. JSON.stringify escapes C0 controls; the C1 block (0x7f-0x9f) is escaped here. */
+export function toSafeJson(value: unknown): string {
+  return JSON.stringify(value, null, 2).replace(
+    /[\x7f-\x9f]/g,
+    (c) => "\x5cu" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+  );
+}
+
 function finish(result: CommandResult, opts: CommonOptions): CommandResult {
   if (opts.json) {
-    const json = JSON.stringify(result, null, 2).replace(
-      /[\x7f-\x9f]/g,
-      (c) => "\x5cu" + c.charCodeAt(0).toString(16).padStart(4, "0"),
-    );
-    process.stdout.write(json + "\n");
+    process.stdout.write(toSafeJson(result) + "\n");
   }
   return result;
 }
@@ -219,7 +223,7 @@ export async function checkCommand(opts: CommonOptions = {}): Promise<CommandRes
   // Approved servers no longer present in any config (only meaningful when scanning all configs).
   const present = new Set(servers.map((s) => s.id));
   const notFound = opts.configs?.length ? [] : Object.keys(baseline.servers).filter((id) => !present.has(id));
-  for (const id of notFound) out(`  ${pc.dim("○")} ${pc.dim(`${id}: in baseline but not in any config`)}`);
+  for (const id of notFound) out(`  ${pc.dim("○")} ${pc.dim(`${oneLine(id)}: in baseline but not in any config`)}`);
 
   const high = results.some((r) => maxSeverity(r.findings) === "high");
   const dirty = results.some((r) => r.error || (r.diff && r.diff.status !== "unchanged"));
@@ -245,11 +249,11 @@ export async function approveCommand(names: string[], opts: ApproveOptions = {})
   for (const n of names) {
     const matches = servers.filter((s) => s.id === n || s.name === n);
     if (matches.length === 0) {
-      out(pc.red(`No server named "${n}". Known: ${servers.map((s) => s.id).join(", ") || "(none)"}`));
+      out(pc.red(`No server named "${oneLine(n)}". Known: ${servers.map((s) => oneLine(s.id)).join(", ") || "(none)"}`));
       return finish({ exitCode: EXIT.CHANGED, servers: [], discoveryErrors: errors }, opts);
     }
     if (matches.length > 1 && !matches.some((m) => m.id === n)) {
-      out(pc.red(`"${n}" is ambiguous: ${matches.map((m) => m.id).join(", ")}. Use the full <client>:<name> id.`));
+      out(pc.red(`"${oneLine(n)}" is ambiguous: ${matches.map((m) => oneLine(m.id)).join(", ")}. Use the full <client>:<name> id.`));
       return finish({ exitCode: EXIT.CHANGED, servers: [], discoveryErrors: errors }, opts);
     }
     selected.push(...matches.filter((m) => matches.length === 1 || m.id === n));

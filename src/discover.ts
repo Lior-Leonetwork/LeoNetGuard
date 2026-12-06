@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { stripControl } from "./sanitize.js";
+import { oneLine } from "./sanitize.js";
 import type { ClientName, ServerSpec } from "./types.js";
 
 export interface ConfigLocation {
@@ -60,7 +60,7 @@ export function parseServerEntry(
   if (!entry || typeof entry !== "object") return null;
   const e = entry as Record<string, unknown>;
   if (e.disabled === true) return null;
-  const safeName = stripControl(name);
+  const safeName = oneLine(name);
   const base = { id: `${client}:${safeName}`, client, name: safeName, source };
 
   if (typeof e.command === "string") {
@@ -115,7 +115,7 @@ export function readConfig(loc: ConfigLocation, cwd = process.cwd(), allProjects
       for (const [name, entry] of Object.entries(serverMap(proj, "mcpServers"))) {
         const spec = parseServerEntry(loc.client, name, entry, loc.path);
         if (!spec) continue;
-        spec.id = `claude-code:${name}@${projPath.replaceAll("\\", "/")}`;
+        spec.id = `claude-code:${spec.name}@${oneLine(projPath.replaceAll("\\", "/"))}`;
         // Claude Code starts project servers in the project directory.
         if (spec.transport === "stdio" && !spec.cwd && existsSync(projPath)) spec.cwd = projPath;
         specs.push(spec);
@@ -129,7 +129,12 @@ export function readConfig(loc: ConfigLocation, cwd = process.cwd(), allProjects
 export function customLocation(path: string): ConfigLocation {
   const abs = resolve(path);
   if (!existsSync(abs)) throw new Error(`Config file not found: ${abs}`);
-  const json = JSON.parse(readFileSync(abs, "utf8")) as Record<string, unknown>;
+  let json: Record<string, unknown>;
+  try {
+    json = JSON.parse(readFileSync(abs, "utf8")) as Record<string, unknown>;
+  } catch (err) {
+    throw new Error(`Could not parse ${abs}: ${(err as Error).message}`);
+  }
   return { client: "custom", path: abs, key: json.servers && !json.mcpServers ? "servers" : "mcpServers" };
 }
 
@@ -148,12 +153,20 @@ export interface DiscoverResult {
 
 export function discover(opts: DiscoverOptions = {}): DiscoverResult {
   const cwd = opts.cwd ?? process.cwd();
-  const locs = opts.configs?.length
-    ? opts.configs.map(customLocation)
-    : defaultConfigLocations(cwd).filter((l) => !opts.clients?.length || opts.clients.includes(l.client));
-
   const servers: ServerSpec[] = [];
   const errors: string[] = [];
+  const locs: ConfigLocation[] = [];
+  if (opts.configs?.length) {
+    for (const c of opts.configs) {
+      try {
+        locs.push(customLocation(c));
+      } catch (err) {
+        errors.push(oneLine((err as Error).message));
+      }
+    }
+  } else {
+    locs.push(...defaultConfigLocations(cwd).filter((l) => !opts.clients?.length || opts.clients.includes(l.client)));
+  }
   const seen = new Set<string>();
   for (const loc of locs) {
     try {
@@ -167,7 +180,7 @@ export function discover(opts: DiscoverOptions = {}): DiscoverResult {
         servers.push(spec);
       }
     } catch (err) {
-      errors.push((err as Error).message);
+      errors.push(oneLine((err as Error).message));
     }
   }
   return { servers, errors };

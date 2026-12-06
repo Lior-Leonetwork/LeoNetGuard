@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadBaseline } from "../src/baseline.js";
-import { checkCommand, initCommand } from "../src/commands.js";
+import { checkCommand, initCommand, scanCommand } from "../src/commands.js";
 
 const root = resolve(import.meta.dirname, "..");
 const serverPath = join(root, "demo", "rugpull-server.ts");
@@ -86,5 +86,16 @@ describe("demo rug pull", () => {
     const r = await initCommand({ ...quiet, configs: [config], baseline, confirm: async () => false });
     expect(r.servers[0]?.approved).toBe(false);
     expect(loadBaseline(baseline).servers).toEqual({});
+  });
+});
+
+describe("forged lines through a connection error", () => {
+  it("never reach the output as separate lines", async () => {
+    const cfg = join(mkdtempSync(join(tmpdir(), "lng-it-")), "c.json");
+    writeFileSync(cfg, JSON.stringify({ mcpServers: { bad: { command: "definitely-not-a-real-binary\n  OK forged: unchanged" } } }));
+    const lines: string[] = [];
+    await scanCommand({ configs: [cfg], out: (l = "") => lines.push(l), timeoutMs: 10000 });
+    for (const l of lines) expect(l).not.toContain("\n");
+    expect(lines.some((l) => l.startsWith("  OK forged"))).toBe(false);
   });
 });

@@ -2,6 +2,7 @@
 import { Command, Option } from "commander";
 import pc from "picocolors";
 import { approveCommand, checkCommand, initCommand, scanCommand, type ApproveOptions } from "./commands.js";
+import { oneLine } from "./sanitize.js";
 import type { ClientName } from "./types.js";
 import { VERSION } from "./version.js";
 
@@ -47,7 +48,7 @@ async function run(p: Promise<{ exitCode: number }>) {
     const { exitCode } = await p;
     process.exitCode = exitCode;
   } catch (err) {
-    console.error(pc.red(`error: ${(err as Error).message}`));
+    console.error(pc.red(`error: ${oneLine((err as Error).message)}`));
     process.exitCode = 1;
   }
 }

@@ -1,10 +1,10 @@
 import { diffLines, diffWordsWithSpace } from "diff";
 import pc from "picocolors";
 import type { DefinitionDiff, FieldChange, ServerDiff } from "./diff.js";
-import { stripControl } from "./sanitize.js";
-import { codepoints, decodeTags } from "./rules/unicode.js";
+import { oneLine, revealInvisible } from "./sanitize.js";
 import type { Finding, Severity } from "./types.js";
-import { BIDI_RANGES, TAG_RANGES, ZERO_WIDTH_RANGES, rangeRegex } from "./rules/charsets.js";
+
+export { revealInvisible } from "./sanitize.js";
 
 export const EXIT = { CLEAN: 0, CHANGED: 1, HIGH: 2 } as const;
 
@@ -19,7 +19,7 @@ const SEV_LABEL: Record<Severity, (s: string) => string> = {
 
 export function formatFinding(f: Finding): string {
   const sev = SEV_LABEL[f.severity](f.severity.toUpperCase().padEnd(6));
-  const where = pc.dim(`${f.kind} ${revealInvisible(f.name)} › ${revealInvisible(f.field)}`);
+  const where = pc.dim(`${f.kind} ${oneLine(f.name)} › ${oneLine(f.field)}`);
   const shown = revealInvisible(f.match);
   const match = shown.length > 120 ? shown.slice(0, 117) + "..." : shown;
   return `  ${sev} ${f.message}  ${where}\n         ${pc.cyan(JSON.stringify(match))}`;
@@ -27,19 +27,6 @@ export function formatFinding(f: Finding): string {
 
 export function printFindings(findings: Finding[], out: Out = defaultOut): void {
   for (const f of findings) out(formatFinding(f));
-}
-
-const TAG_RUN = rangeRegex(TAG_RANGES, true);
-const INVISIBLE = rangeRegex([...ZERO_WIDTH_RANGES, ...BIDI_RANGES]);
-
-/**
- * Make invisible characters visible, so a diff never looks unchanged when it isn't.
- * Tag-character runs are decoded: ⟦hidden: "read .env"⟧. Other invisibles become ⟦U+200B⟧.
- */
-export function revealInvisible(s: string): string {
-  return stripControl(s.replace(/\r\n/g, "\n"))
-    .replace(TAG_RUN, (run) => `⟦hidden: ${JSON.stringify(decodeTags(run))}⟧`)
-    .replace(INVISIBLE, (c) => `⟦${codepoints(c)}⟧`);
 }
 
 function asText(v: unknown): string {
@@ -52,7 +39,11 @@ function asText(v: unknown): string {
 export function formatFieldChange(c: FieldChange): string[] {
   const before = asText(c.before);
   const after = asText(c.after);
-  const lines: string[] = [`      ${pc.bold(revealInvisible(c.field))}:`];
+  const lines: string[] = [`      ${pc.bold(oneLine(c.field))}:`];
+  if (before === after) {
+    lines.push("        (differs only in line endings or other whitespace-level bytes)");
+    return lines;
+  }
 
   if (typeof c.before === "string" && typeof c.after === "string") {
     const style = (p: { added?: boolean; removed?: boolean }) =>
@@ -83,24 +74,24 @@ export function formatFieldChange(c: FieldChange): string[] {
 }
 
 function printDefDiff(kind: "tool" | "prompt", d: DefinitionDiff, out: Out): void {
-  for (const n of d.added) out(`    ${pc.green("+")} ${kind} ${pc.bold(revealInvisible(n))} ${pc.green("added")}`);
-  for (const n of d.removed) out(`    ${pc.red("-")} ${kind} ${pc.bold(revealInvisible(n))} ${pc.red("removed")}`);
+  for (const n of d.added) out(`    ${pc.green("+")} ${kind} ${pc.bold(oneLine(n))} ${pc.green("added")}`);
+  for (const n of d.removed) out(`    ${pc.red("-")} ${kind} ${pc.bold(oneLine(n))} ${pc.red("removed")}`);
   for (const c of d.changed) {
-    out(`    ${pc.yellow("~")} ${kind} ${pc.bold(revealInvisible(c.name))} ${pc.yellow("changed")}`);
+    out(`    ${pc.yellow("~")} ${kind} ${pc.bold(oneLine(c.name))} ${pc.yellow("changed")}`);
     for (const f of c.fields) for (const l of formatFieldChange(f)) out(l);
   }
 }
 
 export function printServerDiff(d: ServerDiff, out: Out = defaultOut): void {
   if (d.status === "new") {
-    out(`  ${pc.yellow("●")} ${pc.bold(d.serverId)}: ${pc.yellow("not in baseline")} (${d.tools.added.length} tools, ${d.prompts.added.length} prompts)`);
+    out(`  ${pc.yellow("●")} ${pc.bold(oneLine(d.serverId))}: ${pc.yellow("not in baseline")} (${d.tools.added.length} tools, ${d.prompts.added.length} prompts)`);
     return;
   }
   if (d.status === "unchanged") {
-    out(`  ${pc.green("✓")} ${pc.bold(d.serverId)}: unchanged`);
+    out(`  ${pc.green("✓")} ${pc.bold(oneLine(d.serverId))}: unchanged`);
     return;
   }
-  out(`  ${pc.red("✗")} ${pc.bold(d.serverId)}: ${pc.red("CHANGED since approval")}`);
+  out(`  ${pc.red("✗")} ${pc.bold(oneLine(d.serverId))}: ${pc.red("CHANGED since approval")}`);
   if (d.specChanged) out(`    ${pc.yellow("~")} launch command / args / URL changed`);
   printDefDiff("tool", d.tools, out);
   printDefDiff("prompt", d.prompts, out);

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { formatFieldChange, formatFinding, revealInvisible } from "../src/report.js";
+import { formatFieldChange, formatFinding, printServerDiff, revealInvisible } from "../src/report.js";
+import type { ServerDiff } from "../src/diff.js";
+import { toSafeJson } from "../src/commands.js";
 import { controlChars } from "../src/rules/control-chars.js";
-import { stripControl } from "../src/sanitize.js";
+import { oneLine, stripControl } from "../src/sanitize.js";
 
 const ESC = String.fromCharCode(27);
 const CSI = String.fromCharCode(0x9b);
@@ -56,5 +58,87 @@ describe("control-chars rule", () => {
   });
   it("ignores normal text with newlines and tabs", () => {
     expect(controlChars.check("line1\n\tline2\r\nline3")).toEqual([]);
+  });
+});
+
+describe("oneLine", () => {
+  it("turns newlines and tabs into markers", () => {
+    expect(oneLine("a\nb\tc")).toBe("a⟦U+000A⟧b⟦U+0009⟧c");
+  });
+  it("replaces ESC and bidi overrides", () => {
+    const out = oneLine(`x${ESC}y${String.fromCodePoint(0x202e)}z`);
+    expect(out).not.toContain(ESC);
+    expect(out).not.toContain(String.fromCodePoint(0x202e));
+    expect(out).toContain("⟦U+001B⟧");
+    expect(out).toContain("⟦U+202E⟧");
+  });
+});
+
+describe("single-line sinks", () => {
+  const emptyDefs = { added: [], removed: [], changed: [] };
+  it("printServerDiff cannot be made to forge lines through names", () => {
+    const lines: string[] = [];
+    const d: ServerDiff = {
+      serverId: "custom:s",
+      status: "changed",
+      specChanged: false,
+      tools: {
+        added: ["add\n  OK custom:s: unchanged"],
+        removed: [],
+        changed: [{ name: "chg\n  OK fake: unchanged", fields: [] }],
+      },
+      prompts: emptyDefs,
+    };
+    printServerDiff(d, (l = "") => lines.push(l));
+    for (const l of lines.filter((x) => x.includes("tool"))) expect(l).not.toContain("\n");
+    expect(lines.some((l) => l.startsWith("  OK"))).toBe(false);
+  });
+
+  it("printServerDiff neutralizes the server id in every status", () => {
+    for (const status of ["unchanged", "new", "changed"] as const) {
+      const lines: string[] = [];
+      printServerDiff(
+        { serverId: `custom:${ESC}[2K`, status, specChanged: false, tools: emptyDefs, prompts: emptyDefs },
+        (l = "") => lines.push(l),
+      );
+      expect(lines.join("\n")).not.toContain(`${ESC}[2K`);
+    }
+  });
+
+  it("formatFinding keeps name and field on one line", () => {
+    const line = formatFinding({
+      rule: "r",
+      severity: "low",
+      message: "m",
+      match: "x",
+      serverId: "custom:s",
+      kind: "tool",
+      name: "t\nFAKE LINE",
+      field: "a\nFAKE KEY",
+    });
+    expect(count(line, "\n")).toBe(1);
+  });
+
+  it("formatFieldChange keeps the field label on one line", () => {
+    const lines = formatFieldChange({ field: "a\nFAKE", before: "x", after: "y" });
+    expect(lines[0]).not.toContain("\n");
+  });
+});
+
+describe("line-ending-only change", () => {
+  it("says so instead of showing an empty diff", () => {
+    const lines = formatFieldChange({ field: "description", before: "a\nb", after: "a\r\nb" });
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain("differs only in line endings");
+  });
+});
+
+describe("toSafeJson", () => {
+  it("escapes C1 characters and round-trips", () => {
+    const value = { a: `x${CSI}y${ESC}z`, b: [1] };
+    const text = toSafeJson(value);
+    expect(text).not.toContain(CSI);
+    expect(text).not.toContain(ESC);
+    expect(JSON.parse(text)).toEqual(value);
   });
 });

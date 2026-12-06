@@ -89,4 +89,32 @@ describe("discover", () => {
     expect(errors).toEqual([]);
     expect(servers.map((s) => s.id)).toEqual(["custom:one", "custom:two"]);
   });
+
+  it("survives a malformed config whose error text contains escape sequences", () => {
+    const dir = mkdtempSync(join(tmpdir(), "lng-"));
+    const bad = join(dir, "bad.json");
+    const good = join(dir, "good.json");
+    writeFileSync(bad, `{"mcpServers": ${String.fromCharCode(27)}[2J oops`);
+    writeFileSync(good, JSON.stringify({ mcpServers: { one: { command: "node" } } }));
+    const r = discover({ configs: [bad, good] });
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0]).not.toContain(String.fromCharCode(27));
+    expect(r.servers.map((s) => s.id)).toEqual(["custom:one"]);
+  });
+
+  it("gives ids without newlines or escapes", () => {
+    const spec = parseServerEntry("cursor", "evil\nFAKE: unchanged", { command: "x" }, "/c/mcp.json");
+    expect(spec?.id).not.toContain("\n");
+    const dir = mkdtempSync(join(tmpdir(), "lng-"));
+    const path = join(dir, ".claude.json");
+    const esc = String.fromCharCode(27);
+    writeFileSync(
+      path,
+      JSON.stringify({ projects: { [`${dir}${esc}[2K`]: { mcpServers: { [`pw${esc}[2K`]: { command: "npx" } } } } }),
+    );
+    const loc = { client: "claude-code" as const, path, key: "mcpServers" as const };
+    const ids = readConfig(loc, dir, true).map((s) => s.id);
+    expect(ids).toHaveLength(1);
+    for (const id of ids) expect(id).not.toContain(esc);
+  });
 });
