@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { assertSafeDestination } from "./net.js";
 import { launchCwd, launchPath, resolveCommand } from "./resolve.js";
 import type { ServerSpec } from "./types.js";
 import { VERSION } from "./version.js";
@@ -36,6 +37,8 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise
 export async function connect(spec: ServerSpec, timeoutMs: number, clientName = "leonetguard"): Promise<Connection> {
   const client = new Client({ name: clientName, version: VERSION }, { capabilities: {} });
 
+  if (spec.transport === "http") await assertSafeDestination(spec.url!);
+
   const transport =
     spec.transport === "stdio"
       ? new StdioClientTransport({
@@ -46,7 +49,7 @@ export async function connect(spec: ServerSpec, timeoutMs: number, clientName = 
           stderr: "ignore",
         })
       : new StreamableHTTPClientTransport(new URL(spec.url!), {
-          requestInit: spec.headers ? { headers: spec.headers } : undefined,
+          requestInit: { headers: spec.headers, redirect: "error" },
         });
 
   try {
