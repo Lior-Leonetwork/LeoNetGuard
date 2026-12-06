@@ -12,18 +12,23 @@ export function emptyBaseline(): Baseline {
   return { version: 1, servers: {} };
 }
 
+function isMap(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
 export function loadBaseline(path: string): Baseline {
   if (!existsSync(path)) return emptyBaseline();
-  let json: Baseline;
+  let json: unknown;
   try {
-    json = JSON.parse(readFileSync(path, "utf8")) as Baseline;
+    json = JSON.parse(readFileSync(path, "utf8"));
   } catch (err) {
     throw new Error(`Could not parse baseline ${path}: ${(err as Error).message}`);
   }
-  if (json.version !== 1 || typeof json.servers !== "object") {
+  const b = json as Partial<Baseline> | null;
+  if (!isMap(b) || b.version !== 1 || !isMap(b.servers) || (b.trusted !== undefined && !isMap(b.trusted))) {
     throw new Error(`Unsupported baseline format in ${path}`);
   }
-  return json;
+  return b as Baseline;
 }
 
 /** Atomic write: temp file then rename, so a crash never leaves half a baseline. */

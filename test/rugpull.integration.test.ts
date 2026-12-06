@@ -121,6 +121,36 @@ describe("demo rug pull", () => {
   });
 });
 
+describe("approve", () => {
+  it("reports launch-command findings like the other commands", async () => {
+    const secret = "sk-" + "a".repeat(24);
+    const cfg = join(dir, "with-secret.json");
+    writeFileSync(
+      cfg,
+      JSON.stringify({
+        mcpServers: {
+          "weather-demo": {
+            command: process.execPath,
+            args: ["--import", "tsx", serverPath, "--api-key", secret],
+            cwd: root,
+            env: { LEONETGUARD_DEMO_STATE: state },
+          },
+        },
+      }),
+    );
+    const lines: string[] = [];
+    const r = await approveCommand(["weather-demo"], { timeoutMs: 20_000, out: (l = "") => lines.push(l), configs: [cfg], baseline, yes: true });
+    expect(r.servers[0]?.error).toBeUndefined();
+    expect(r.servers[0]?.findings.map((f) => f.rule)).toEqual(["secret-in-config"]);
+    const printed = lines.join("\n");
+    expect(printed).toContain("Secret in plain text in the launch command");
+    expect(printed).not.toContain(secret);
+    // Medium: it is shown, it does not block the approval.
+    expect(r.servers[0]?.approved).toBe(true);
+    expect(r.exitCode).toBe(0);
+  });
+});
+
 describe("forged lines through a connection error", () => {
   it("never reach the output as separate lines", async () => {
     const cfg = join(mkdtempSync(join(tmpdir(), "lng-it-")), "c.json");

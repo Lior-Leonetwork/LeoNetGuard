@@ -44,6 +44,7 @@ describe("collectConsent", () => {
     const baseline = emptyBaseline();
     const r = await collectConsent([project], baseline, { confirmLaunch: async () => false }, silent);
     expect(r.declined).toEqual([project]);
+    expect(r.unasked).toEqual([]);
     expect(r.allowed).toEqual([]);
     expect(r.trustedChanged).toBe(false);
     expect(baseline.trusted).toBeUndefined();
@@ -113,6 +114,8 @@ describe("collectConsent", () => {
   it("declines without asking in JSON mode", async () => {
     const r = await collectConsent([project], emptyBaseline(), { json: true }, silent);
     expect(r.declined).toEqual([project]);
+    // Not a no: nobody was asked.
+    expect(r.unasked).toEqual([project]);
   });
 });
 

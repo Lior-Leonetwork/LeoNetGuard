@@ -109,7 +109,13 @@ async function gate(
   if (consent.trustedChanged && baselinePath) saveBaseline(baselinePath, baseline);
   return {
     run: consent.allowed,
-    declined: consent.declined.map((s) => ({ serverId: s.id, error: "not started: launch was declined", findings: [] })),
+    declined: consent.declined.map((s) => ({
+      serverId: s.id,
+      error: consent.unasked.includes(s)
+        ? "not started: needs launch consent (run in a terminal, or pass --trust-project-configs)"
+        : "not started: launch was declined",
+      findings: [],
+    })),
   };
 }
 
@@ -324,7 +330,7 @@ export async function approveCommand(names: string[], opts: ApproveOptions = {})
       continue;
     }
     const diff = diffServer(baseline.servers[spec.id], snap);
-    const findings = allFindings(snap, diff);
+    const findings = [...allFindings(snap, diff), ...configFindings(spec)];
     printServerDiff(diff, out);
     if (findings.length) printFindings(findings, out);
 

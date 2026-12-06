@@ -17,7 +17,10 @@ export interface ConsentOptions {
 
 export interface ConsentResult {
   allowed: ServerSpec[];
+  /** Every server that will not be started */
   declined: ServerSpec[];
+  /** The declined servers nobody said no to: there was no way to ask (--json, or no terminal) */
+  unasked: ServerSpec[];
   /** True when baseline.trusted gained an entry and the baseline must be saved */
   trustedChanged: boolean;
 }
@@ -93,7 +96,7 @@ export async function collectConsent(
   opts: ConsentOptions,
   out: (line?: string) => void,
 ): Promise<ConsentResult> {
-  const result: ConsentResult = { allowed: [], declined: [], trustedChanged: false };
+  const result: ConsentResult = { allowed: [], declined: [], unasked: [], trustedChanged: false };
   const canAsk = opts.confirmLaunch !== undefined || (!opts.json && process.stdin.isTTY === true);
   let headerShown = false;
 
@@ -112,6 +115,7 @@ export async function collectConsent(
     if (!canAsk) {
       out(pc.dim("      Not started: cannot ask here. Use --trust-project-configs if you trust this folder."));
       result.declined.push(spec);
+      result.unasked.push(spec);
       continue;
     }
     const verb = spec.transport === "stdio" ? "start" : "connect to";

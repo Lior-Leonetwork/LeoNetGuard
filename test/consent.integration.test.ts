@@ -58,7 +58,7 @@ describe.each(commands)("$name in a folder with a project config", ({ run, setup
     expect(existsSync(marker)).toBe(false);
     expect(result.exitCode).not.toBe(0);
     expect(result.servers).toHaveLength(1);
-    expect(result.servers[0]!.error).toContain("declined");
+    expect(result.servers[0]!.error).toBe("not started: launch was declined");
   });
 
   it("starts nothing in JSON mode, where it cannot ask", async () => {
@@ -69,7 +69,10 @@ describe.each(commands)("$name in a folder with a project config", ({ run, setup
     write.mockRestore();
     expect(existsSync(marker)).toBe(false);
     expect(result.exitCode).not.toBe(0);
-    expect(JSON.parse(printed).servers[0].error).toContain("declined");
+    // Nobody said no: it could not ask. The message says what to do about it.
+    expect(JSON.parse(printed).servers[0].error).toBe(
+      "not started: needs launch consent (run in a terminal, or pass --trust-project-configs)",
+    );
   });
 
   it("starts the server after a yes", async () => {
