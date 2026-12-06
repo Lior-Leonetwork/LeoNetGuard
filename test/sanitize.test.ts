@@ -141,4 +141,19 @@ describe("toSafeJson", () => {
     expect(text).not.toContain(ESC);
     expect(JSON.parse(text)).toEqual(value);
   });
+
+  it("escapes zero-width, bidi, tag and private-use characters and round-trips", () => {
+    const chars = [0x202e, 0x200b, 0xe0041, 0xe000, 0xf0000, 0x10fffd, 0xfeff, 0xad].map((cp) => String.fromCodePoint(cp));
+    const plain = `caf${String.fromCodePoint(0xe9)} ${String.fromCodePoint(0x1f600)} ok`;
+    const value = { [`key${chars[1]}`]: `a${chars.join("b")}c`, plain };
+    const text = toSafeJson(value);
+    for (const c of chars) expect(text, `U+${c.codePointAt(0)!.toString(16)}`).not.toContain(c);
+    expect(text).toContain("\x5cu202e");
+    expect(text).toContain("\x5cu200b");
+    // Above U+FFFF: a surrogate pair of escapes.
+    expect(text).toContain("\x5cudb40\x5cudc41");
+    expect(JSON.parse(text)).toEqual(value);
+    // Ordinary non-ASCII text stays readable.
+    expect(text).toContain(plain);
+  });
 });

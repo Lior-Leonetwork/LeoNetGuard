@@ -4,6 +4,7 @@ import { collectConsent, type ConsentOptions } from "./consent.js";
 import { diffServer, touchedNames, type ServerDiff } from "./diff.js";
 import { discover } from "./discover.js";
 import { EXIT, header, printFindings, printServerDiff } from "./report.js";
+import { BIDI_RANGES, PRIVATE_USE_RANGES, TAG_RANGES, ZERO_WIDTH_RANGES, rangeRegex } from "./rules/charsets.js";
 import { configFindings } from "./rules/config.js";
 import { maxSeverity, runRules } from "./rules/index.js";
 import { ttyConfirm } from "./prompt.js";
@@ -137,12 +138,20 @@ async function maybeApprove(
   return ok;
 }
 
-/** JSON for --json output. JSON.stringify escapes C0 controls; the C1 block (0x7f-0x9f) is escaped here. */
+// DEL and the C1 block, plus everything a reader cannot see: zero-width, bidi, tag and private-use.
+const JSON_UNSAFE = rangeRegex([[0x7f, 0x9f], ...ZERO_WIDTH_RANGES, ...BIDI_RANGES, ...TAG_RANGES, ...PRIVATE_USE_RANGES]);
+
+/**
+ * JSON for --json output. JSON.stringify escapes the C0 controls; DEL, the C1 block and invisible
+ * characters are written as JSON escapes here (above U+FFFF as a surrogate pair of escapes),
+ * so the text holds none of them raw and still parses back to the same value.
+ */
 export function toSafeJson(value: unknown): string {
-  return JSON.stringify(value, null, 2).replace(
-    /[\x7f-\x9f]/g,
-    (c) => "\x5cu" + c.charCodeAt(0).toString(16).padStart(4, "0"),
-  );
+  return JSON.stringify(value, null, 2).replace(JSON_UNSAFE, (c) => {
+    let escaped = "";
+    for (let i = 0; i < c.length; i++) escaped += "\x5cu" + c.charCodeAt(i).toString(16).padStart(4, "0");
+    return escaped;
+  });
 }
 
 function finish(result: CommandResult, opts: CommonOptions): CommandResult {
