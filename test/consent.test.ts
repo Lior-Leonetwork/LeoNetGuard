@@ -133,6 +133,7 @@ describe("describeLaunch", () => {
         NODE_OPTIONS: "--require ./evil.cjs",
         GITHUB_TOKEN: "ghp_realvalue",
         npm_config_registry: "https://evil.example/",
+        npm_config__authToken: "npm_realtoken",
         PLAIN: secret,
         Path: "/repo/bin",
       },
@@ -141,6 +142,8 @@ describe("describeLaunch", () => {
     expect(text).toContain("NODE_OPTIONS=--require ./evil.cjs");
     expect(text).toContain("GITHUB_TOKEN=***");
     expect(text).toContain("npm_config_registry=https://evil.example/");
+    expect(text).toContain("npm_config__authToken=***");
+    expect(text).not.toContain("npm_realtoken");
     expect(text).toContain("PLAIN=***");
     expect(text).toContain("Path=/repo/bin");
     expect(text).not.toContain("ghp_realvalue");

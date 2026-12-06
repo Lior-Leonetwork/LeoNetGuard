@@ -45,7 +45,9 @@ const CODE_LOADING = new Set(["NODE_OPTIONS", "PATH", "LD_PRELOAD", "LD_LIBRARY_
 
 function loadsCode(name: string): boolean {
   const upper = name.toUpperCase();
-  return CODE_LOADING.has(upper) || upper.startsWith("DYLD_") || upper.startsWith("NPM_CONFIG_");
+  if (CODE_LOADING.has(upper) || upper.startsWith("DYLD_")) return true;
+  // npm_config_registry and friends redirect what gets installed; npm_config_*authToken / *password are credentials.
+  return upper.startsWith("NPM_CONFIG_") && !/AUTH|TOKEN|PASSWORD/.test(upper);
 }
 
 function showEnv(name: string, value: string): string {
