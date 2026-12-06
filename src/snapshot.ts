@@ -27,26 +27,37 @@ export function indexDefinitions(items: Array<{ name: string }>): Record<string,
   return out;
 }
 
-export async function listAllTools(client: Client, timeoutMs: number) {
-  const tools: Array<{ name: string }> = [];
+/** A server that pages forever is refusing to be checked. 100 pages is far beyond any real server. */
+export const MAX_PAGES = 100;
+
+async function listAll(
+  what: string,
+  timeoutMs: number,
+  fetchPage: (cursor?: string) => Promise<{ items: Array<{ name: string }>; nextCursor?: string }>,
+): Promise<Array<{ name: string }>> {
+  const all: Array<{ name: string }> = [];
   let cursor: string | undefined;
-  do {
-    const page = await withTimeout(client.listTools(cursor ? { cursor } : {}), timeoutMs, "tools/list");
-    tools.push(...page.tools);
-    cursor = page.nextCursor;
-  } while (cursor);
-  return tools;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res = await withTimeout(fetchPage(cursor), timeoutMs, what);
+    all.push(...res.items);
+    cursor = res.nextCursor;
+    if (!cursor) return all;
+  }
+  throw new Error(`${what} returned more than ${MAX_PAGES} pages`);
 }
 
-export async function listAllPrompts(client: Client, timeoutMs: number) {
-  const prompts: Array<{ name: string }> = [];
-  let cursor: string | undefined;
-  do {
-    const page = await withTimeout(client.listPrompts(cursor ? { cursor } : {}), timeoutMs, "prompts/list");
-    prompts.push(...page.prompts);
-    cursor = page.nextCursor;
-  } while (cursor);
-  return prompts;
+export function listAllTools(client: Client, timeoutMs: number) {
+  return listAll("tools/list", timeoutMs, async (cursor) => {
+    const page = await client.listTools(cursor ? { cursor } : {});
+    return { items: page.tools, nextCursor: page.nextCursor };
+  });
+}
+
+export function listAllPrompts(client: Client, timeoutMs: number) {
+  return listAll("prompts/list", timeoutMs, async (cursor) => {
+    const page = await client.listPrompts(cursor ? { cursor } : {});
+    return { items: page.prompts, nextCursor: page.nextCursor };
+  });
 }
 
 export async function snapshotClient(client: Client, spec: ServerSpec, timeoutMs: number): Promise<Snapshot> {
