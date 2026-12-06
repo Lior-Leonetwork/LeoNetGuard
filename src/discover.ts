@@ -104,7 +104,15 @@ export function readConfig(loc: ConfigLocation, cwd = process.cwd(), allProjects
   const specs: ServerSpec[] = [];
   for (const [name, entry] of Object.entries(serverMap(json, loc.key))) {
     const spec = parseServerEntry(loc.client, name, entry, loc.path, loc.scope);
-    if (spec) specs.push(spec);
+    if (!spec) continue;
+    if (loc.scope === "project") {
+      // The folder is part of the id (and, through cwd, of the launch hash): the same server
+      // name and command in another folder is another server, with its own consent and approval.
+      const folder = resolve(cwd);
+      spec.id = `${loc.client}:${spec.name}@${oneLine(folder.replaceAll("\\", "/"))}`;
+      if (spec.transport === "stdio" && !spec.cwd) spec.cwd = folder;
+    }
+    specs.push(spec);
   }
 
   // ~/.claude.json also holds per-project servers under projects[<path>].mcpServers.

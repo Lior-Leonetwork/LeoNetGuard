@@ -1,6 +1,6 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { toBaselineServer } from "../src/baseline.js";
 import { canonicalJson, hashValue } from "../src/canonical.js";
@@ -77,6 +77,30 @@ describe("discover", () => {
     expect(all.map((s) => s.id)).toContain("claude-code:pw@D:/other");
     expect(new Set(all.map((s) => s.id)).size).toBe(all.length);
     expect(all.find((s) => s.id.endsWith(dir.replaceAll("\\", "/")))?.cwd).toBe(dir);
+  });
+
+  it("gives project-config servers an id and a cwd that carry the folder", () => {
+    const dir = mkdtempSync(join(tmpdir(), "lng-"));
+    mkdirSync(join(dir, ".vscode"));
+    writeFileSync(join(dir, ".vscode", "mcp.json"), JSON.stringify({ servers: { dev: { command: "node", args: ["s.js"] } } }));
+    const { servers, errors } = discover({ cwd: dir, clients: ["vscode"] });
+    expect(errors).toEqual([]);
+    expect(servers).toHaveLength(1);
+    expect(servers[0]!.scope).toBe("project");
+    expect(servers[0]!.id).toBe(`vscode:dev@${resolve(dir).replaceAll("\\", "/")}`);
+    expect(servers[0]!.cwd).toBe(resolve(dir));
+  });
+
+  it("leaves user and explicit configs without a folder in the id or a cwd", () => {
+    const dir = mkdtempSync(join(tmpdir(), "lng-"));
+    const path = join(dir, "mcp.json");
+    writeFileSync(path, JSON.stringify({ mcpServers: { one: { command: "node" } } }));
+    const [user] = readConfig({ client: "cursor", path, key: "mcpServers", scope: "user" }, dir);
+    expect(user!.id).toBe("cursor:one");
+    expect(user!.cwd).toBeUndefined();
+    const { servers } = discover({ configs: [path], cwd: dir });
+    expect(servers[0]!.id).toBe("custom:one");
+    expect(servers[0]!.cwd).toBeUndefined();
   });
 
   it("reads a custom config with mcpServers or servers", () => {

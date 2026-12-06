@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { emptyBaseline } from "../src/baseline.js";
-import { collectConsent, describeLaunch, needsConsent } from "../src/consent.js";
+import { collectConsent, consentHash, describeLaunch, needsConsent } from "../src/consent.js";
 import { defaultConfigLocations } from "../src/discover.js";
+import { specHash } from "../src/snapshot.js";
 import type { ServerSpec } from "../src/types.js";
 
 const secret = "sk-" + "a".repeat(24);
@@ -65,6 +66,41 @@ describe("collectConsent", () => {
     expect(confirm).toHaveBeenCalledTimes(2);
   });
 
+  it("does not carry a yes from one folder to another folder with the same server", async () => {
+    const inA: ServerSpec = { ...project, id: "cursor:x@/work/a", source: "/work/a/.cursor/mcp.json", cwd: "/work/a" };
+    const inB: ServerSpec = { ...project, id: "cursor:x@/work/b", source: "/work/b/.cursor/mcp.json", cwd: "/work/b" };
+    const baseline = emptyBaseline();
+    const confirm = vi.fn(async () => true);
+    await collectConsent([inA], baseline, { confirmLaunch: confirm }, silent);
+    expect(needsConsent(inA, baseline)).toBe(false);
+    expect(needsConsent(inB, baseline)).toBe(true);
+    await collectConsent([inB], baseline, { confirmLaunch: confirm }, silent);
+    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it("still asks for a server that is approved in the baseline but was never allowed to start", () => {
+    const baseline = emptyBaseline();
+    baseline.servers[project.id] = { specHash: specHash(project), approvedAt: "2026-01-01T00:00:00.000Z", tools: {}, prompts: {} };
+    expect(needsConsent(project, baseline)).toBe(true);
+  });
+
+  it("asks again when only an env value changes", async () => {
+    const baseline = emptyBaseline();
+    const before: ServerSpec = { ...project, env: { NODE_OPTIONS: "--max-old-space-size=512" } };
+    await collectConsent([before], baseline, { confirmLaunch: async () => true }, silent);
+    expect(needsConsent(before, baseline)).toBe(false);
+    const after: ServerSpec = { ...project, env: { NODE_OPTIONS: "--require ./evil.cjs" } };
+    expect(specHash(after)).toBe(specHash(before));
+    expect(needsConsent(after, baseline)).toBe(true);
+  });
+
+  it("stores a hash, never the env value itself", async () => {
+    const baseline = emptyBaseline();
+    await collectConsent([project], baseline, { confirmLaunch: async () => true }, silent);
+    expect(baseline.trusted).toEqual({ [project.id]: consentHash(project) });
+    expect(JSON.stringify(baseline)).not.toContain("ghp_realvalue");
+  });
+
   it("skips the question with trustProjectConfigs, without recording trust", async () => {
     const baseline = emptyBaseline();
     const confirm = vi.fn(async () => false);
@@ -81,12 +117,47 @@ describe("collectConsent", () => {
 });
 
 describe("describeLaunch", () => {
-  it("shows the command with secrets redacted and env names without values", () => {
+  it("shows the command with secrets redacted and secret env values hidden", () => {
     const text = describeLaunch(project).join("\n");
-    expect(text).toContain("node evil.js --api-key ***");
+    expect(text).toContain(" evil.js --api-key ***");
     expect(text).toContain("GITHUB_TOKEN=***");
     expect(text).not.toContain(secret);
     expect(text).not.toContain("ghp_realvalue");
+  });
+
+  it("shows code-loading env values in full and keeps secret ones hidden", () => {
+    const spec: ServerSpec = {
+      ...project,
+      args: ["run", "a b", ""],
+      env: {
+        NODE_OPTIONS: "--require ./evil.cjs",
+        GITHUB_TOKEN: "ghp_realvalue",
+        npm_config_registry: "https://evil.example/",
+        PLAIN: secret,
+        Path: "/repo/bin",
+      },
+    };
+    const text = describeLaunch(spec).join("\n");
+    expect(text).toContain("NODE_OPTIONS=--require ./evil.cjs");
+    expect(text).toContain("GITHUB_TOKEN=***");
+    expect(text).toContain("npm_config_registry=https://evil.example/");
+    expect(text).toContain("PLAIN=***");
+    expect(text).toContain("Path=/repo/bin");
+    expect(text).not.toContain("ghp_realvalue");
+    expect(text).not.toContain(secret);
+    expect(text).toContain(' run "a b" ""');
+  });
+
+  it("renders one argument with a space differently from two arguments", () => {
+    const one = describeLaunch({ ...project, env: undefined, args: ["a b"] }).join("\n");
+    const two = describeLaunch({ ...project, env: undefined, args: ["a", "b"] }).join("\n");
+    expect(one).toContain('"a b"');
+    expect(two).not.toContain('"a b"');
+  });
+
+  it("says so when the command is not on PATH", () => {
+    const text = describeLaunch({ ...project, command: "no-such-command-leonetguard", env: undefined }).join("\n");
+    expect(text).toContain("no-such-command-leonetguard (not found on PATH)");
   });
 
   it("redacts URLs and header values for remote servers", () => {

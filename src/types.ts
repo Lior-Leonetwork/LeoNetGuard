@@ -4,7 +4,7 @@ export type ClientName = "claude-desktop" | "cursor" | "claude-code" | "vscode" 
 export type ConfigScope = "user" | "project" | "explicit";
 
 export interface ServerSpec {
-  /** Stable id used as the baseline key: `<client>:<serverName>` */
+  /** Stable id used as the baseline key: `<client>:<serverName>`, plus `@<folder>` for project configs */
   id: string;
   client: ClientName;
   name: string;
@@ -42,7 +42,7 @@ export interface BaselineServer {
 export interface Baseline {
   version: 1;
   servers: Record<string, BaselineServer>;
-  /** serverId -> specHash of project-config servers the user allowed LeoNetGuard to start */
+  /** serverId -> consent hash (launch spec, env and header values) of project-config servers the user allowed LeoNetGuard to start */
   trusted?: Record<string, string>;
 }
 

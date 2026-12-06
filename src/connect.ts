@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { launchCwd, launchPath, resolveCommand } from "./resolve.js";
 import type { ServerSpec } from "./types.js";
 import { VERSION } from "./version.js";
 
@@ -29,6 +30,8 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise
  * Open an MCP client session to one server.
  * stdio servers get only the SDK's safe default environment plus the env from their own config,
  * the same as an MCP client would give them. Their stderr is discarded.
+ * The command is looked up on PATH only and the working directory is never inherited from us,
+ * so nothing is picked up from the folder LeoNetGuard was started in.
  */
 export async function connect(spec: ServerSpec, timeoutMs: number, clientName = "leonetguard"): Promise<Connection> {
   const client = new Client({ name: clientName, version: VERSION }, { capabilities: {} });
@@ -36,10 +39,10 @@ export async function connect(spec: ServerSpec, timeoutMs: number, clientName = 
   const transport =
     spec.transport === "stdio"
       ? new StdioClientTransport({
-          command: spec.command!,
+          command: resolveCommand(spec.command!, launchPath(spec)),
           args: spec.args ?? [],
           env: spec.env,
-          cwd: spec.cwd,
+          cwd: launchCwd(spec),
           stderr: "ignore",
         })
       : new StreamableHTTPClientTransport(new URL(spec.url!), {

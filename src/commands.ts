@@ -215,7 +215,8 @@ export async function initCommand(opts: ApproveOptions = {}): Promise<CommandRes
 
   const high = results.some((r) => maxSeverity(r.findings) === "high");
   const drift = results.some((r) => r.diff?.status === "changed");
-  const exitCode = high ? EXIT.HIGH : drift ? EXIT.CHANGED : EXIT.CLEAN;
+  const unverified = results.some((r) => r.error);
+  const exitCode = high ? EXIT.HIGH : drift || unverified ? EXIT.CHANGED : EXIT.CLEAN;
   return finish({ exitCode, servers: results, discoveryErrors: errors }, opts);
 }
 

@@ -1,6 +1,8 @@
 import pc from "picocolors";
+import { hashValue } from "./canonical.js";
 import { ttyConfirm } from "./prompt.js";
-import { redactArgs, redactUrl } from "./redact.js";
+import { isSecretFlag, looksSecret, redactArgs, redactUrl, REDACTED } from "./redact.js";
+import { launchPath, resolveCommand } from "./resolve.js";
 import { oneLine } from "./sanitize.js";
 import { specHash } from "./snapshot.js";
 import type { Baseline, ServerSpec } from "./types.js";
@@ -21,24 +23,60 @@ export interface ConsentResult {
 }
 
 /**
+ * What a yes covers: the launch spec plus every env and header value. A value can load code
+ * (NODE_OPTIONS, PATH...), so changing one asks again. Only this SHA-256 is stored.
+ */
+export function consentHash(spec: ServerSpec): string {
+  return hashValue({ spec: specHash(spec), env: spec.env, headers: spec.headers });
+}
+
+/**
  * Only servers from configs in the working directory need consent: those can arrive with a
- * cloned repo. Already approved or already allowed with the same launch command: no question.
+ * cloned repo. No question only after a yes for this exact launch in this folder (the id of a
+ * project server carries its folder). An approved baseline entry is not consent to start.
  */
 export function needsConsent(spec: ServerSpec, baseline: Baseline): boolean {
   if (spec.scope !== "project") return false;
-  const hash = specHash(spec);
-  return baseline.servers[spec.id]?.specHash !== hash && baseline.trusted?.[spec.id] !== hash;
+  return baseline.trusted?.[spec.id] !== consentHash(spec);
 }
 
-/** What would run, safe to print: secrets redacted, env and header values never shown. */
+// Variables that decide which code runs. Their value is always shown, whatever the name looks like.
+const CODE_LOADING = new Set(["NODE_OPTIONS", "PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONSTARTUP"]);
+
+function loadsCode(name: string): boolean {
+  const upper = name.toUpperCase();
+  return CODE_LOADING.has(upper) || upper.startsWith("DYLD_") || upper.startsWith("NPM_CONFIG_");
+}
+
+function showEnv(name: string, value: string): string {
+  const hide = !loadsCode(name) && (isSecretFlag(name) || looksSecret(value));
+  return `${oneLine(name)}=${hide ? REDACTED : oneLine(value)}`;
+}
+
+/** Quote what would otherwise blur argument boundaries: `"a b"` is one argument, `a b` is two. */
+function quote(arg: string): string {
+  return arg === "" || /\s/.test(arg) ? JSON.stringify(arg) : arg;
+}
+
+/** The program that would really start: the bare name resolved on PATH, as `connect` does. */
+function shownCommand(spec: ServerSpec): string {
+  const raw = spec.command ?? "";
+  try {
+    return quote(resolveCommand(raw, launchPath(spec)));
+  } catch {
+    return `${quote(raw)} (not found on PATH)`;
+  }
+}
+
+/** What would run, safe to print: secrets redacted, header values never shown. */
 export function describeLaunch(spec: ServerSpec): string[] {
   const lines = [`      config : ${oneLine(spec.source)}`];
   if (spec.transport === "stdio") {
-    const command = [spec.command ?? "", ...redactArgs(spec.args ?? [])].join(" ");
+    const command = [shownCommand(spec), ...redactArgs(spec.args ?? []).map(quote)].join(" ");
     lines.push(`      command: ${pc.yellow(oneLine(command))}`);
     if (spec.cwd) lines.push(`      cwd    : ${oneLine(spec.cwd)}`);
-    const env = Object.keys(spec.env ?? {}).sort();
-    if (env.length) lines.push(`      env    : ${env.map((k) => `${oneLine(k)}=***`).join(", ")}`);
+    const env = Object.entries(spec.env ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    env.forEach(([name, value], i) => lines.push(`      ${i === 0 ? "env    :" : "        "} ${showEnv(name, value)}`));
   } else {
     lines.push(`      url    : ${pc.yellow(oneLine(redactUrl(spec.url ?? "")))}`);
     const headers = Object.keys(spec.headers ?? {}).sort();
@@ -77,7 +115,7 @@ export async function collectConsent(
     const verb = spec.transport === "stdio" ? "start" : "connect to";
     const ok = await (opts.confirmLaunch ?? ttyConfirm)(`      Let LeoNetGuard ${verb} it?`);
     if (ok) {
-      (baseline.trusted ??= {})[spec.id] = specHash(spec);
+      (baseline.trusted ??= {})[spec.id] = consentHash(spec);
       result.trustedChanged = true;
       result.allowed.push(spec);
     } else {
