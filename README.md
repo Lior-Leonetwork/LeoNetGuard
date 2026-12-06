@@ -39,7 +39,7 @@ Nothing leaves your machine. The only network traffic is to the MCP servers you 
 | `leonetguard approve <server>` | Review a change and accept it as the new baseline. With `--yes`, HIGH findings still need `--allow-high`. |
 | `leonetguard scan` | Rules only, no baseline. A one-off audit. Exit `1` if a server could not be reached or verified. |
 
-Common options: `--config <file...>`, `--client-name <name>` (name presented to servers), `--trust-project-configs` (start servers from this folder's configs without asking), `--client claude-desktop cursor claude-code vscode`, `--all-projects` (Claude Code servers of every project, not just the current folder), `--baseline <file>`, `--timeout <ms>`, `--json`.
+Common options: `--config <file>` (repeat it for more files: `-c a.json -c b.json`), `--client-name <name>` (name presented to servers), `--trust-project-configs` (start servers from this folder's configs without asking), `--client <name>` (one of `claude-desktop`, `cursor`, `claude-code`, `vscode`; repeat it for more), `--all-projects` (Claude Code servers of every project, not just the current folder), `--baseline <file>`, `--timeout <ms>`, `--json`.
 
 **Exit codes** (for CI and git hooks): `0` clean · `1` changed, new, or could not verify (including a server you did not allow to start) · `2` high-severity finding. `init` exits `1` if a server changed or could not be verified, and `2` on HIGH findings.
 
