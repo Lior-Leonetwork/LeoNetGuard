@@ -1,32 +1,16 @@
-import { isSecretFlag, looksSecret } from "../redact.js";
+import { inspectArgs } from "../redact.js";
 import type { Finding, ServerSpec } from "../types.js";
 
 const RUNNERS = new Set(["npx", "bunx", "uvx", "pipx"]);
 
-/** A value after a secret flag counts only if it is a real literal: not a ${VAR} reference, not a path. */
+/** A value named like a secret counts only if it is a real literal: not a ${VAR} reference, not a path. */
 function plausibleSecret(value: string): boolean {
   return value.length >= 12 && !/[\\/]/.test(value) && !value.startsWith("$");
 }
 
-/** Names of the flags (or positions) that hold a plaintext secret. Never the values. */
+/** Names of the flags, headers or positions that hold a plaintext secret. Never the values. */
 function secretLocations(args: string[]): string[] {
-  const found: string[] = [];
-  args.forEach((arg, i) => {
-    const isFlag = arg.startsWith("-");
-    const eq = isFlag ? arg.indexOf("=") : -1;
-    if (eq > 0) {
-      const flag = arg.slice(0, eq);
-      const value = arg.slice(eq + 1);
-      if (looksSecret(value) || (isSecretFlag(flag) && plausibleSecret(value))) found.push(flag);
-      return;
-    }
-    if (isFlag) return;
-    const prev = i > 0 ? args[i - 1]! : "";
-    const afterSecretFlag = prev.startsWith("-") && !prev.includes("=") && isSecretFlag(prev);
-    if (afterSecretFlag && (looksSecret(arg) || plausibleSecret(arg))) found.push(prev);
-    else if (!afterSecretFlag && looksSecret(arg)) found.push(`argument ${i + 1}`);
-  });
-  return found;
+  return inspectArgs(args).flatMap(({ secret }) => (secret && (secret.known || plausibleSecret(secret.value)) ? [secret.where] : []));
 }
 
 /** The package a runner (npx, uvx...) would fetch, if it is not pinned to a version. */

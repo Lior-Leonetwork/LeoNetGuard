@@ -23,6 +23,44 @@ describe("secret-in-config", () => {
   });
 });
 
+describe("secret-in-config for HTTP headers", () => {
+  const token = "abcDEF123456";
+
+  it("flags a credential passed with --header or -H, without its value", () => {
+    for (const args of [
+      ["mcp-remote@1.0.0", "https://x.dev/mcp", "--header", `Authorization: Bearer ${token}`],
+      ["mcp-remote@1.0.0", "https://x.dev/mcp", "-H", `Authorization: Bearer ${token}`],
+      ["mcp-remote@1.0.0", "https://x.dev/mcp", `--header=Authorization: Bearer ${token}`],
+    ]) {
+      const f = configFindings(spec("npx", args));
+      expect(f, args.join(" ")).toHaveLength(1);
+      expect(f[0]).toMatchObject({ rule: "secret-in-config", severity: "medium", match: `${args.includes("-H") ? "-H" : "--header"} Authorization` });
+      expect(JSON.stringify(f)).not.toContain(token);
+    }
+  });
+
+  it("flags secret header names and short Bearer tokens", () => {
+    expect(rules(spec("node", ["s.js", "--header", `X-Api-Key: ${token}`]))).toEqual(["secret-in-config"]);
+    expect(rules(spec("node", ["s.js", "--header", `Cookie: session=${token}`]))).toEqual(["secret-in-config"]);
+    expect(rules(spec("node", ["s.js", "-H", "Authorization: Bearer abc123"]))).toEqual(["secret-in-config"]);
+    expect(rules(spec("node", ["s.js", "-H", "X-Upstream: Basic dXNlcjpwYXNz/+=="]))).toEqual(["secret-in-config"]);
+  });
+
+  it("flags a Bearer credential in any argument", () => {
+    const f = configFindings(spec("node", ["s.js", `Bearer ${token}`]));
+    expect(f).toHaveLength(1);
+    expect(f[0]).toMatchObject({ rule: "secret-in-config", match: "argument 2" });
+    expect(JSON.stringify(f)).not.toContain(token);
+  });
+
+  it("ignores variable references and ordinary headers", () => {
+    expect(rules(spec("node", ["s.js", "--header", "Authorization: Bearer ${API_TOKEN}"]))).toEqual([]);
+    expect(rules(spec("node", ["s.js", "--header", "Authorization:${AUTH_HEADER}"]))).toEqual([]);
+    expect(rules(spec("node", ["s.js", "--header", "Authorization: Bearer $API_TOKEN"]))).toEqual([]);
+    expect(rules(spec("node", ["s.js", "--header", "Accept: application/json", "-H", "0.0.0.0"]))).toEqual([]);
+  });
+});
+
 describe("unpinned-package", () => {
   it("flags @latest and missing versions", () => {
     expect(configFindings(spec("npx", ["-y", "@playwright/mcp@latest"]))[0]).toMatchObject({
