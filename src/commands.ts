@@ -15,6 +15,10 @@ export interface CommonOptions {
   timeoutMs?: number;
   json?: boolean;
   cwd?: string;
+  /** Claude Code: include every project's servers */
+  allProjects?: boolean;
+  /** clientInfo.name sent to servers (default "leonetguard"). Servers can fingerprint scanners by it. */
+  clientName?: string;
   /** Output sink (tests capture it) */
   out?: (line?: string) => void;
 }
@@ -64,8 +68,9 @@ interface Snapped {
   error?: string;
 }
 
-async function snapshotAll(specs: ServerSpec[], timeoutMs: number): Promise<Snapped[]> {
-  const settled = await Promise.allSettled(specs.map((s) => snapshotServer(s, timeoutMs)));
+async function snapshotAll(specs: ServerSpec[], opts: CommonOptions): Promise<Snapped[]> {
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT;
+  const settled = await Promise.allSettled(specs.map((s) => snapshotServer(s, timeoutMs, opts.clientName)));
   return settled.map((r, i) =>
     r.status === "fulfilled"
       ? { spec: specs[i]!, snap: r.value }
@@ -74,7 +79,12 @@ async function snapshotAll(specs: ServerSpec[], timeoutMs: number): Promise<Snap
 }
 
 function discoverOrReport(opts: CommonOptions, out: (l?: string) => void) {
-  const { servers, errors } = discover({ configs: opts.configs, clients: opts.clients, cwd: opts.cwd });
+  const { servers, errors } = discover({
+    configs: opts.configs,
+    clients: opts.clients,
+    cwd: opts.cwd,
+    allProjects: opts.allProjects,
+  });
   for (const e of errors) out(pc.yellow(`! ${e}`));
   return { servers, errors };
 }
@@ -129,7 +139,7 @@ export async function initCommand(opts: ApproveOptions = {}): Promise<CommandRes
   }
 
   header(`Found ${servers.length} MCP server(s). Snapshotting tool definitions...`, out);
-  const snapped = await snapshotAll(servers, opts.timeoutMs ?? DEFAULT_TIMEOUT);
+  const snapped = await snapshotAll(servers, opts);
   const results: ServerResult[] = [];
   let changed = false;
 
@@ -183,7 +193,7 @@ export async function checkCommand(opts: CommonOptions = {}): Promise<CommandRes
   }
 
   header(`Checking ${servers.length} MCP server(s) against baseline...`, out);
-  const snapped = await snapshotAll(servers, opts.timeoutMs ?? DEFAULT_TIMEOUT);
+  const snapped = await snapshotAll(servers, opts);
   const results: ServerResult[] = [];
 
   for (const { spec, snap, error } of snapped) {
@@ -238,7 +248,7 @@ export async function approveCommand(names: string[], opts: ApproveOptions = {})
     selected.push(...matches.filter((m) => matches.length === 1 || m.id === n));
   }
 
-  const snapped = await snapshotAll(selected, opts.timeoutMs ?? DEFAULT_TIMEOUT);
+  const snapped = await snapshotAll(selected, opts);
   const results: ServerResult[] = [];
   let changed = false;
 
@@ -282,7 +292,7 @@ export async function scanCommand(opts: CommonOptions = {}): Promise<CommandResu
   }
 
   header(`Scanning ${servers.length} MCP server(s)...`, out);
-  const snapped = await snapshotAll(servers, opts.timeoutMs ?? DEFAULT_TIMEOUT);
+  const snapped = await snapshotAll(servers, opts);
   const results: ServerResult[] = [];
   for (const { spec, snap, error } of snapped) {
     out();
@@ -298,5 +308,9 @@ export async function scanCommand(opts: CommonOptions = {}): Promise<CommandResu
     results.push({ serverId: spec.id, findings });
   }
   const high = results.some((r) => maxSeverity(r.findings) === "high");
-  return finish({ exitCode: high ? EXIT.HIGH : EXIT.CLEAN, servers: results, discoveryErrors: errors }, opts);
+  const unverified = results.some((r) => r.error);
+  return finish(
+    { exitCode: high ? EXIT.HIGH : unverified ? EXIT.CHANGED : EXIT.CLEAN, servers: results, discoveryErrors: errors },
+    opts,
+  );
 }

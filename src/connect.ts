@@ -30,8 +30,8 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise
  * stdio servers get only the SDK's safe default environment plus the env from their own config,
  * the same as an MCP client would give them. Their stderr is discarded.
  */
-export async function connect(spec: ServerSpec, timeoutMs: number): Promise<Connection> {
-  const client = new Client({ name: "leonetguard", version: VERSION }, { capabilities: {} });
+export async function connect(spec: ServerSpec, timeoutMs: number, clientName = "leonetguard"): Promise<Connection> {
+  const client = new Client({ name: clientName, version: VERSION }, { capabilities: {} });
 
   const transport =
     spec.transport === "stdio"

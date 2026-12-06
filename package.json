@@ -22,7 +22,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "demo:calls": "tsx demo/make-calls.ts",
     "demo:reset": "tsx demo/rugpull-server.ts --reset",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+    "prepublishOnly": "npm run typecheck && npm test && npm run build",
+    "demo:lab": "tsx demo/lab.ts"
   },
   "keywords": [
     "mcp",

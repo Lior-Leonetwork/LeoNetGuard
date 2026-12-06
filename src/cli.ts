@@ -14,6 +14,8 @@ interface RawOpts {
   timeout?: string;
   json?: boolean;
   yes?: boolean;
+  allProjects?: boolean;
+  clientName?: string;
 }
 
 function toOpts(raw: RawOpts): ApproveOptions {
@@ -24,6 +26,8 @@ function toOpts(raw: RawOpts): ApproveOptions {
     timeoutMs: raw.timeout ? Number(raw.timeout) : undefined,
     json: raw.json,
     yes: raw.yes,
+    allProjects: raw.allProjects,
+    clientName: raw.clientName,
   };
 }
 
@@ -33,6 +37,8 @@ function common(cmd: Command): Command {
     .addOption(new Option("--client <name...>", "only these clients").choices(CLIENTS))
     .option("-b, --baseline <file>", "baseline file (default: ~/.leonetguard/baseline.json)")
     .option("-t, --timeout <ms>", "per-server timeout in ms", "30000")
+    .option("--all-projects", "Claude Code: include servers of every project in ~/.claude.json, not just this folder's")
+    .option("--client-name <name>", "client name to present to servers, so a server cannot single out the scanner (default: leonetguard)")
     .option("--json", "machine-readable output");
 }
 

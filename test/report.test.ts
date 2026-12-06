@@ -21,3 +21,12 @@ describe("formatFieldChange", () => {
     expect(lines.some((l) => l.includes('+     "b"'))).toBe(true);
   });
 });
+
+describe("revealInvisible", () => {
+  it("decodes tag characters and labels zero-width characters", async () => {
+    const { revealInvisible } = await import("../src/report.js");
+    const tags = [..."hi"].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join("");
+    expect(revealInvisible(`ok${tags}`)).toBe('ok⟦hidden: "hi"⟧');
+    expect(revealInvisible("a​b")).toBe("a⟦U+200B⟧b");
+  });
+});

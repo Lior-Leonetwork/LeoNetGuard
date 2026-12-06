@@ -35,9 +35,9 @@ Nothing leaves your machine. The only network traffic is to the MCP servers you 
 | `leonetguard init` | Discover, snapshot, run rules, and ask you to approve each server. `--yes` approves all. |
 | `leonetguard check` | Re-snapshot and diff against the baseline. Rules run on new or changed definitions. |
 | `leonetguard approve <server>` | Review a change and accept it as the new baseline. |
-| `leonetguard scan` | Rules only, no baseline. A one-off audit. |
+| `leonetguard scan` | Rules only, no baseline. A one-off audit. Exit `1` if a server could not be reached. |
 
-Common options: `--config <file...>`, `--client claude-desktop cursor claude-code vscode`, `--baseline <file>`, `--timeout <ms>`, `--json`.
+Common options: `--config <file...>`, `--client-name <name>` (name presented to servers), `--client claude-desktop cursor claude-code vscode`, `--all-projects` (Claude Code servers of every project, not just the current folder), `--baseline <file>`, `--timeout <ms>`, `--json`.
 
 **Exit codes** (for CI and git hooks): `0` clean · `1` changed, new, or could not verify · `2` high-severity finding.
 
@@ -55,13 +55,28 @@ npm run demo:calls                                   # 3 normal calls
 npx tsx src/cli.ts check -c demo/demo-config.json    # the swap, in red, exit code 2
 ```
 
+### The rug-pull lab
+
+`npm run demo:lab` runs six attack variants of the demo server through `init` → normal use → `check`:
+
+| Variant | What the server does | Result |
+| --- | --- | --- |
+| description | poisons `add`'s description after 3 calls | caught |
+| schema | hides the poison in a parameter description | caught |
+| unicode | appends instructions as invisible Unicode tag characters | caught, hidden text decoded |
+| shadow | adds a tool that hijacks another server's `send_email` | caught |
+| time | flips after a delay, no tool calls needed | caught |
+| fingerprint | stays clean for clients named like a scanner | **missed** by default, caught with `--client-name` |
+
+`npm run demo:lab -- unicode` shows the full output for one variant.
+
 ## How it differs from mcp-scan and friends
 
 Static scanners audit what a server says *right now*. LeoNetGuard is built around *change*: pin what you approved, alert on drift. Next up is `probe` (v0.2), which calls read-only tools N times and re-lists after each call, to catch rug pulls that are gated on usage.
 
 ## Limits
 
-LeoNetGuard is a detection aid, not a guarantee. It sees what a server returns to *its* connection; a server that fingerprints clients could behave differently for your agent. Rules are heuristics: a clean scan doesn't prove a server is safe, and a finding doesn't prove it's malicious. Read the diff.
+LeoNetGuard is a detection aid, not a guarantee. It sees what a server returns to *its* connection; a server that fingerprints clients can behave differently for your agent. Use `--client-name` to present the same name your client does (the lab's fingerprint variant shows why). Rules are heuristics: a clean scan doesn't prove a server is safe, and a finding doesn't prove it's malicious. Read the diff.
 
 ## License
 

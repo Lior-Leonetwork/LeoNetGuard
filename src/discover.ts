@@ -86,7 +86,7 @@ function serverMap(json: unknown, key: string): Record<string, unknown> {
 }
 
 /** Read one config file. Missing files return []; malformed files throw. */
-export function readConfig(loc: ConfigLocation, cwd = process.cwd()): ServerSpec[] {
+export function readConfig(loc: ConfigLocation, cwd = process.cwd(), allProjects = false): ServerSpec[] {
   if (!existsSync(loc.path)) return [];
   const text = readFileSync(loc.path, "utf8");
   let json: unknown;
@@ -96,23 +96,29 @@ export function readConfig(loc: ConfigLocation, cwd = process.cwd()): ServerSpec
     throw new Error(`Could not parse ${loc.path}: ${(err as Error).message}`);
   }
 
-  const entries: Array<[string, unknown]> = Object.entries(serverMap(json, loc.key));
+  const specs: ServerSpec[] = [];
+  for (const [name, entry] of Object.entries(serverMap(json, loc.key))) {
+    const spec = parseServerEntry(loc.client, name, entry, loc.path);
+    if (spec) specs.push(spec);
+  }
 
-  // ~/.claude.json also holds per-project servers under projects[<path>].mcpServers;
-  // pick the ones for the current directory.
+  // ~/.claude.json also holds per-project servers under projects[<path>].mcpServers.
+  // By default only the current directory's; with allProjects, every project's.
+  // Ids carry the project path so the same server name in two projects never collides.
   if (loc.client === "claude-code" && loc.path.endsWith(".claude.json")) {
     const projects = serverMap(json, "projects");
     for (const [projPath, proj] of Object.entries(projects)) {
-      if (resolve(projPath).toLowerCase() === resolve(cwd).toLowerCase()) {
-        entries.push(...Object.entries(serverMap(proj, "mcpServers")));
+      const isCwd = resolve(projPath).toLowerCase() === resolve(cwd).toLowerCase();
+      if (!isCwd && !allProjects) continue;
+      for (const [name, entry] of Object.entries(serverMap(proj, "mcpServers"))) {
+        const spec = parseServerEntry(loc.client, name, entry, loc.path);
+        if (!spec) continue;
+        spec.id = `claude-code:${name}@${projPath.replaceAll("\\", "/")}`;
+        // Claude Code starts project servers in the project directory.
+        if (spec.transport === "stdio" && !spec.cwd && existsSync(projPath)) spec.cwd = projPath;
+        specs.push(spec);
       }
     }
-  }
-
-  const specs: ServerSpec[] = [];
-  for (const [name, entry] of entries) {
-    const spec = parseServerEntry(loc.client, name, entry, loc.path);
-    if (spec) specs.push(spec);
   }
   return specs;
 }
@@ -129,6 +135,8 @@ export interface DiscoverOptions {
   configs?: string[];
   clients?: ClientName[];
   cwd?: string;
+  /** Include Claude Code servers of every project in ~/.claude.json, not just the current directory's */
+  allProjects?: boolean;
 }
 
 export interface DiscoverResult {
@@ -147,7 +155,7 @@ export function discover(opts: DiscoverOptions = {}): DiscoverResult {
   const seen = new Set<string>();
   for (const loc of locs) {
     try {
-      for (const spec of readConfig(loc, cwd)) {
+      for (const spec of readConfig(loc, cwd, opts.allProjects)) {
         // Same server name in global and project config of one client: project wins (read later).
         if (seen.has(spec.id)) {
           const i = servers.findIndex((s) => s.id === spec.id);

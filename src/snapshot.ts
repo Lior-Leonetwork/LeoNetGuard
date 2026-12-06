@@ -61,8 +61,8 @@ export async function snapshotClient(client: Client, spec: ServerSpec, timeoutMs
   };
 }
 
-export async function snapshotServer(spec: ServerSpec, timeoutMs: number): Promise<Snapshot> {
-  const conn = await connect(spec, timeoutMs);
+export async function snapshotServer(spec: ServerSpec, timeoutMs: number, clientName?: string): Promise<Snapshot> {
+  const conn = await connect(spec, timeoutMs, clientName);
   try {
     return await snapshotClient(conn.client, spec, timeoutMs);
   } finally {

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { toBaselineServer } from "../src/baseline.js";
 import { canonicalJson, hashValue } from "../src/canonical.js";
 import { diffServer } from "../src/diff.js";
-import { discover, parseServerEntry } from "../src/discover.js";
+import { discover, parseServerEntry, readConfig } from "../src/discover.js";
 import { indexDefinitions, specHash } from "../src/snapshot.js";
 import type { ServerSpec, Snapshot } from "../src/types.js";
 
@@ -58,6 +58,25 @@ describe("discover", () => {
     expect(parseServerEntry("cursor", "a", { command: "npx", args: ["-y", "x"] }, "/c/mcp.json")?.transport).toBe("stdio");
     expect(parseServerEntry("cursor", "b", { url: "https://x.dev/mcp" }, "/c/mcp.json")?.transport).toBe("http");
     expect(parseServerEntry("cursor", "c", { command: "x", disabled: true }, "/c/mcp.json")).toBeNull();
+  });
+
+  it("reads Claude Code project servers: cwd only by default, all with allProjects", () => {
+    const dir = mkdtempSync(join(tmpdir(), "lng-"));
+    const path = join(dir, ".claude.json");
+    writeFileSync(
+      path,
+      JSON.stringify({
+        mcpServers: { user: { command: "u" } },
+        projects: { [dir]: { mcpServers: { pw: { command: "npx" } } }, "D:/other": { mcpServers: { pw: { command: "npx" } } } },
+      }),
+    );
+    const loc = { client: "claude-code" as const, path, key: "mcpServers" as const };
+    const cwdOnly = readConfig(loc, dir).map((s) => s.id);
+    expect(cwdOnly).toEqual(["claude-code:user", `claude-code:pw@${dir.replaceAll("\\", "/")}`]);
+    const all = readConfig(loc, dir, true);
+    expect(all.map((s) => s.id)).toContain("claude-code:pw@D:/other");
+    expect(new Set(all.map((s) => s.id)).size).toBe(all.length);
+    expect(all.find((s) => s.id.endsWith(dir.replaceAll("\\", "/")))?.cwd).toBe(dir);
   });
 
   it("reads a custom config with mcpServers or servers", () => {

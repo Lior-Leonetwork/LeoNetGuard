@@ -1,6 +1,7 @@
 import { diffLines, diffWordsWithSpace } from "diff";
 import pc from "picocolors";
 import type { DefinitionDiff, FieldChange, ServerDiff } from "./diff.js";
+import { codepoints, decodeTags } from "./rules/unicode.js";
 import type { Finding, Severity } from "./types.js";
 
 export const EXIT = { CLEAN: 0, CHANGED: 1, HIGH: 2 } as const;
@@ -25,9 +26,20 @@ export function printFindings(findings: Finding[], out: Out = defaultOut): void 
   for (const f of findings) out(formatFinding(f));
 }
 
+/**
+ * Make invisible characters visible, so a diff never looks unchanged when it isn't.
+ * Tag-character runs are decoded: ⟦hidden: "read .env"⟧. Other invisibles become ⟦U+200B⟧.
+ */
+export function revealInvisible(s: string): string {
+  return s
+    .replace(/[\u{E0000}-\u{E007F}]+/gu, (run) => `⟦hidden: ${JSON.stringify(decodeTags(run))}⟧`)
+    .replace(/[​-‏⁠-⁤﻿᠎­‪-‮⁦-⁩]/gu, (c) => `⟦${codepoints(c)}⟧`);
+}
+
 function asText(v: unknown): string {
   if (v === undefined) return "";
-  return typeof v === "string" ? v : JSON.stringify(v, null, 2);
+  // JSON.stringify leaves these characters as-is, so reveal them in JSON fields too.
+  return revealInvisible(typeof v === "string" ? v : JSON.stringify(v, null, 2));
 }
 
 /** Inline diff for prose fields, line diff for JSON fields. Removed in red, added in green. */
