@@ -9,6 +9,7 @@
   "files": [
     "dist",
     "README.md",
+    "SECURITY.md",
     "LICENSE"
   ],
   "engines": {
@@ -22,8 +23,9 @@
     "typecheck": "tsc -p tsconfig.json",
     "demo:calls": "tsx demo/make-calls.ts",
     "demo:reset": "tsx demo/rugpull-server.ts --reset",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build",
-    "demo:lab": "tsx demo/lab.ts"
+    "prepublishOnly": "npm run clean && npm run typecheck && npm test && npm run build",
+    "demo:lab": "tsx demo/lab.ts",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "keywords": [
     "mcp",
@@ -37,8 +39,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "commander": "^15.1.0",
     "diff": "^9.0.0",
-    "picocolors": "^1.1.1",
-    "zod": "^4.6.7"
+    "picocolors": "^1.1.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
