@@ -1,0 +1,62 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { ServerSpec } from "./types.js";
+import { VERSION } from "./version.js";
+
+export interface Connection {
+  client: Client;
+  close: () => Promise<void>;
+}
+
+export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${what} timed out after ${ms} ms`)), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
+}
+
+/**
+ * Open an MCP client session to one server.
+ * stdio servers get only the SDK's safe default environment plus the env from their own config,
+ * the same as an MCP client would give them. Their stderr is discarded.
+ */
+export async function connect(spec: ServerSpec, timeoutMs: number): Promise<Connection> {
+  const client = new Client({ name: "leonetguard", version: VERSION }, { capabilities: {} });
+
+  const transport =
+    spec.transport === "stdio"
+      ? new StdioClientTransport({
+          command: spec.command!,
+          args: spec.args ?? [],
+          env: spec.env,
+          cwd: spec.cwd,
+          stderr: "ignore",
+        })
+      : new StreamableHTTPClientTransport(new URL(spec.url!), {
+          requestInit: spec.headers ? { headers: spec.headers } : undefined,
+        });
+
+  try {
+    await withTimeout(client.connect(transport), timeoutMs, `Connecting to ${spec.id}`);
+  } catch (err) {
+    await transport.close().catch(() => {});
+    throw err;
+  }
+
+  return {
+    client,
+    close: async () => {
+      await client.close().catch(() => {});
+    },
+  };
+}

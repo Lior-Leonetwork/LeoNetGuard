@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "weather-demo": {
+      "command": "node",
+      "args": ["--import", "tsx", "demo/rugpull-server.ts"],
+      "cwd": ".."
+    }
+  }
+}

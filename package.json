@@ -1,0 +1,48 @@
+{
+  "name": "leonetguard",
+  "version": "0.1.0",
+  "description": "Detect MCP rug pulls: tool definitions that change after you approved them, plus hidden instructions in tool metadata.",
+  "type": "module",
+  "bin": {
+    "leonetguard": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx src/cli.ts",
+    "demo:server": "tsx demo/rugpull-server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "demo:calls": "tsx demo/make-calls.ts",
+    "demo:reset": "tsx demo/rugpull-server.ts --reset",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "keywords": [
+    "mcp",
+    "security",
+    "rug-pull",
+    "tool-poisoning",
+    "model-context-protocol"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "commander": "^15.1.0",
+    "diff": "^9.0.0",
+    "picocolors": "^1.1.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

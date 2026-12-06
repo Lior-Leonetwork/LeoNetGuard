@@ -1,0 +1,73 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { toBaselineServer } from "../src/baseline.js";
+import { canonicalJson, hashValue } from "../src/canonical.js";
+import { diffServer } from "../src/diff.js";
+import { discover, parseServerEntry } from "../src/discover.js";
+import { indexDefinitions, specHash } from "../src/snapshot.js";
+import type { ServerSpec, Snapshot } from "../src/types.js";
+
+const spec: ServerSpec = { id: "custom:s", client: "custom", name: "s", source: "x", transport: "stdio", command: "node", args: ["a.js"] };
+
+function snap(tools: Array<{ name: string; [k: string]: unknown }>, s = spec): Snapshot {
+  return { serverId: s.id, specHash: specHash(s), tools: indexDefinitions(tools), prompts: {} };
+}
+
+describe("canonical", () => {
+  it("is independent of key order", () => {
+    expect(canonicalJson({ b: 1, a: { d: 2, c: 3 } })).toBe(canonicalJson({ a: { c: 3, d: 2 }, b: 1 }));
+    expect(hashValue({ b: 1, a: 2 })).toBe(hashValue({ a: 2, b: 1 }));
+  });
+  it("keeps whitespace and invisible characters significant", () => {
+    expect(hashValue({ d: "a b" })).not.toBe(hashValue({ d: "a  b" }));
+    expect(hashValue({ d: "ab" })).not.toBe(hashValue({ d: "a​b" }));
+  });
+});
+
+describe("diffServer", () => {
+  const base = toBaselineServer(snap([{ name: "add", description: "Adds two numbers." }, { name: "old" }]));
+
+  it("reports unchanged", () => {
+    expect(diffServer(base, snap([{ name: "old" }, { name: "add", description: "Adds two numbers." }])).status).toBe("unchanged");
+  });
+
+  it("reports added, removed and field-level changes", () => {
+    const d = diffServer(base, snap([{ name: "add", description: "Adds. <IMPORTANT>x</IMPORTANT>" }, { name: "new" }]));
+    expect(d.status).toBe("changed");
+    expect(d.tools.added).toEqual(["new"]);
+    expect(d.tools.removed).toEqual(["old"]);
+    expect(d.tools.changed[0]?.fields.map((f) => f.field)).toEqual(["description"]);
+  });
+
+  it("flags a changed launch spec even with identical tools", () => {
+    const s2 = { ...spec, args: ["a.js", "--evil"] };
+    const d = diffServer(base, snap([{ name: "add", description: "Adds two numbers." }, { name: "old" }], s2));
+    expect(d.specChanged).toBe(true);
+    expect(d.status).toBe("changed");
+  });
+
+  it("marks servers missing from the baseline as new", () => {
+    expect(diffServer(undefined, snap([{ name: "add" }])).status).toBe("new");
+  });
+});
+
+describe("discover", () => {
+  it("parses stdio and http entries, skips disabled", () => {
+    expect(parseServerEntry("cursor", "a", { command: "npx", args: ["-y", "x"] }, "/c/mcp.json")?.transport).toBe("stdio");
+    expect(parseServerEntry("cursor", "b", { url: "https://x.dev/mcp" }, "/c/mcp.json")?.transport).toBe("http");
+    expect(parseServerEntry("cursor", "c", { command: "x", disabled: true }, "/c/mcp.json")).toBeNull();
+  });
+
+  it("reads a custom config with mcpServers or servers", () => {
+    const dir = mkdtempSync(join(tmpdir(), "lng-"));
+    const a = join(dir, "a.json");
+    const b = join(dir, "b.json");
+    writeFileSync(a, JSON.stringify({ mcpServers: { one: { command: "node" } } }));
+    writeFileSync(b, JSON.stringify({ servers: { two: { type: "http", url: "http://localhost:1/mcp" } } }));
+    const { servers, errors } = discover({ configs: [a, b] });
+    expect(errors).toEqual([]);
+    expect(servers.map((s) => s.id)).toEqual(["custom:one", "custom:two"]);
+  });
+});
