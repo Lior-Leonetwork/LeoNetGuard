@@ -1,5 +1,5 @@
 import pc from "picocolors";
-import { defaultBaselinePath, loadBaseline, saveBaseline, toBaselineServer } from "./baseline.js";
+import { defaultBaselinePath, emptyBaseline, loadBaseline, saveBaseline, toBaselineServer } from "./baseline.js";
 import { collectConsent, type ConsentOptions } from "./consent.js";
 import { diffServer, touchedNames, type ServerDiff } from "./diff.js";
 import { discover } from "./discover.js";
@@ -94,16 +94,19 @@ function discoverOrReport(opts: CommonOptions, out: (l?: string) => void) {
   return { servers, errors };
 }
 
-/** Ask before starting project-config servers. Declined ones come back as unverified results. */
+/**
+ * Ask before starting project-config servers. Declined ones come back as unverified results.
+ * A yes is remembered in the baseline file; without a path nothing is written.
+ */
 async function gate(
   servers: ServerSpec[],
   baseline: Baseline,
-  baselinePath: string,
+  baselinePath: string | undefined,
   opts: CommonOptions,
   out: (l?: string) => void,
 ): Promise<{ run: ServerSpec[]; declined: ServerResult[] }> {
   const consent = await collectConsent(servers, baseline, opts, out);
-  if (consent.trustedChanged) saveBaseline(baselinePath, baseline);
+  if (consent.trustedChanged && baselinePath) saveBaseline(baselinePath, baseline);
   return {
     run: consent.allowed,
     declined: consent.declined.map((s) => ({ serverId: s.id, error: "not started: launch was declined", findings: [] })),
@@ -354,8 +357,17 @@ export async function scanCommand(opts: CommonOptions = {}): Promise<CommandResu
   }
 
   header(`Scanning ${servers.length} MCP server(s)...`, out);
-  const baselinePath = opts.baseline ?? defaultBaselinePath();
-  const baseline = loadBaseline(baselinePath);
+  // scan needs the baseline only for remembered launch consent. If the file cannot be used,
+  // nothing is remembered in this run, and the file is left as it is.
+  let baselinePath: string | undefined = opts.baseline ?? defaultBaselinePath();
+  let baseline: Baseline;
+  try {
+    baseline = loadBaseline(baselinePath);
+  } catch (err) {
+    out(pc.yellow(`! ${errorText(err)}. Launch consent is not remembered in this run.`));
+    baseline = emptyBaseline();
+    baselinePath = undefined;
+  }
   const { run, declined } = await gate(servers, baseline, baselinePath, opts, out);
   const snapped = await snapshotAll(run, opts);
   const results: ServerResult[] = [...declined];

@@ -132,3 +132,32 @@ describe("a home config that names a bare command", () => {
     expect(existsSync(marker)).toBe(false);
   });
 });
+
+describe("scan with a baseline file it cannot read", () => {
+  const explicit = () => {
+    const config = join(mkdtempSync(join(tmpdir(), "lng-consent-cfg-")), "mcp.json");
+    writeFileSync(config, JSON.stringify({ mcpServers: { tool: { command: "leonetguard-no-such-command" } } }));
+    return config;
+  };
+
+  it("does not throw, and leaves the file alone", async () => {
+    for (const content of ["not json", JSON.stringify({ version: 99, servers: {} }), JSON.stringify({ version: 1, servers: null })]) {
+      writeFileSync(baseline, content);
+      const result = await scanCommand({ configs: [explicit()], baseline, out: () => {}, timeoutMs: 15_000 });
+      expect(result.servers).toHaveLength(1);
+      expect(readFileSync(baseline, "utf8")).toBe(content);
+    }
+  });
+
+  it("asks for launch consent as if nothing were remembered, and does not write the answer there", async () => {
+    writeFileSync(baseline, "not json");
+    const lines: string[] = [];
+    const confirmLaunch = vi.fn(async () => true);
+    const result = await scanCommand({ cwd: dir, clients: ["vscode"], baseline, out: (l = "") => lines.push(l), timeoutMs: 15_000, confirmLaunch });
+    expect(confirmLaunch).toHaveBeenCalledTimes(1);
+    expect(existsSync(marker)).toBe(true);
+    expect(result.servers).toHaveLength(1);
+    expect(readFileSync(baseline, "utf8")).toBe("not json");
+    expect(lines.join("\n")).toContain("Could not parse baseline");
+  });
+});
