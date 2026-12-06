@@ -2,13 +2,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { oneLine } from "./sanitize.js";
-import type { ClientName, ServerSpec } from "./types.js";
+import type { ClientName, ConfigScope, ServerSpec } from "./types.js";
 
 export interface ConfigLocation {
   client: ClientName;
   path: string;
   /** Top-level key holding the server map */
   key: "mcpServers" | "servers";
+  scope: ConfigScope;
 }
 
 /** Known client config files for the current platform and working directory. */
@@ -18,27 +19,28 @@ export function defaultConfigLocations(cwd = process.cwd(), home = homedir()): C
 
   // Claude Desktop
   if (process.platform === "win32") {
-    locs.push({ client: "claude-desktop", path: join(appData, "Claude", "claude_desktop_config.json"), key: "mcpServers" });
+    locs.push({ client: "claude-desktop", path: join(appData, "Claude", "claude_desktop_config.json"), key: "mcpServers", scope: "user" });
   } else if (process.platform === "darwin") {
     locs.push({
       client: "claude-desktop",
       path: join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json"),
       key: "mcpServers",
+      scope: "user",
     });
   } else {
-    locs.push({ client: "claude-desktop", path: join(home, ".config", "Claude", "claude_desktop_config.json"), key: "mcpServers" });
+    locs.push({ client: "claude-desktop", path: join(home, ".config", "Claude", "claude_desktop_config.json"), key: "mcpServers", scope: "user" });
   }
 
   // Cursor: global and project
-  locs.push({ client: "cursor", path: join(home, ".cursor", "mcp.json"), key: "mcpServers" });
-  locs.push({ client: "cursor", path: join(cwd, ".cursor", "mcp.json"), key: "mcpServers" });
+  locs.push({ client: "cursor", path: join(home, ".cursor", "mcp.json"), key: "mcpServers", scope: "user" });
+  locs.push({ client: "cursor", path: join(cwd, ".cursor", "mcp.json"), key: "mcpServers", scope: "project" });
 
   // Claude Code: user config and project .mcp.json
-  locs.push({ client: "claude-code", path: join(home, ".claude.json"), key: "mcpServers" });
-  locs.push({ client: "claude-code", path: join(cwd, ".mcp.json"), key: "mcpServers" });
+  locs.push({ client: "claude-code", path: join(home, ".claude.json"), key: "mcpServers", scope: "user" });
+  locs.push({ client: "claude-code", path: join(cwd, ".mcp.json"), key: "mcpServers", scope: "project" });
 
   // VS Code: workspace
-  locs.push({ client: "vscode", path: join(cwd, ".vscode", "mcp.json"), key: "servers" });
+  locs.push({ client: "vscode", path: join(cwd, ".vscode", "mcp.json"), key: "servers", scope: "project" });
 
   return locs;
 }
@@ -56,12 +58,13 @@ export function parseServerEntry(
   name: string,
   entry: unknown,
   source: string,
+  scope: ConfigScope = "user",
 ): ServerSpec | null {
   if (!entry || typeof entry !== "object") return null;
   const e = entry as Record<string, unknown>;
   if (e.disabled === true) return null;
   const safeName = oneLine(name);
-  const base = { id: `${client}:${safeName}`, client, name: safeName, source };
+  const base = { id: `${client}:${safeName}`, client, name: safeName, source, scope };
 
   if (typeof e.command === "string") {
     const cwd = typeof e.cwd === "string" ? (isAbsolute(e.cwd) ? e.cwd : resolve(dirname(source), e.cwd)) : undefined;
@@ -100,7 +103,7 @@ export function readConfig(loc: ConfigLocation, cwd = process.cwd(), allProjects
 
   const specs: ServerSpec[] = [];
   for (const [name, entry] of Object.entries(serverMap(json, loc.key))) {
-    const spec = parseServerEntry(loc.client, name, entry, loc.path);
+    const spec = parseServerEntry(loc.client, name, entry, loc.path, loc.scope);
     if (spec) specs.push(spec);
   }
 
@@ -113,7 +116,7 @@ export function readConfig(loc: ConfigLocation, cwd = process.cwd(), allProjects
       const isCwd = resolve(projPath).toLowerCase() === resolve(cwd).toLowerCase();
       if (!isCwd && !allProjects) continue;
       for (const [name, entry] of Object.entries(serverMap(proj, "mcpServers"))) {
-        const spec = parseServerEntry(loc.client, name, entry, loc.path);
+        const spec = parseServerEntry(loc.client, name, entry, loc.path, loc.scope);
         if (!spec) continue;
         spec.id = `claude-code:${spec.name}@${oneLine(projPath.replaceAll("\\", "/"))}`;
         // Claude Code starts project servers in the project directory.
@@ -135,7 +138,7 @@ export function customLocation(path: string): ConfigLocation {
   } catch (err) {
     throw new Error(`Could not parse ${abs}: ${(err as Error).message}`);
   }
-  return { client: "custom", path: abs, key: json.servers && !json.mcpServers ? "servers" : "mcpServers" };
+  return { client: "custom", path: abs, key: json.servers && !json.mcpServers ? "servers" : "mcpServers", scope: "explicit" };
 }
 
 export interface DiscoverOptions {

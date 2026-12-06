@@ -1,5 +1,8 @@
 export type ClientName = "claude-desktop" | "cursor" | "claude-code" | "vscode" | "custom";
 
+/** Where a server entry came from. `project` configs can arrive with a cloned repo. */
+export type ConfigScope = "user" | "project" | "explicit";
+
 export interface ServerSpec {
   /** Stable id used as the baseline key: `<client>:<serverName>` */
   id: string;
@@ -7,6 +10,7 @@ export interface ServerSpec {
   name: string;
   /** Config file this server was read from */
   source: string;
+  scope: ConfigScope;
   transport: "stdio" | "http";
   command?: string;
   args?: string[];
@@ -38,6 +42,8 @@ export interface BaselineServer {
 export interface Baseline {
   version: 1;
   servers: Record<string, BaselineServer>;
+  /** serverId -> specHash of project-config servers the user allowed LeoNetGuard to start */
+  trusted?: Record<string, string>;
 }
 
 export type Severity = "low" | "medium" | "high";

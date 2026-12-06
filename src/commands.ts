@@ -1,16 +1,17 @@
-import { createInterface } from "node:readline/promises";
 import pc from "picocolors";
 import { defaultBaselinePath, loadBaseline, saveBaseline, toBaselineServer } from "./baseline.js";
+import { collectConsent, type ConsentOptions } from "./consent.js";
 import { diffServer, touchedNames, type ServerDiff } from "./diff.js";
 import { discover } from "./discover.js";
 import { EXIT, header, printFindings, printServerDiff } from "./report.js";
 import { configFindings } from "./rules/config.js";
 import { maxSeverity, runRules } from "./rules/index.js";
+import { ttyConfirm } from "./prompt.js";
 import { oneLine } from "./sanitize.js";
 import { snapshotServer } from "./snapshot.js";
-import type { ClientName, Finding, ServerSpec, Snapshot } from "./types.js";
+import type { Baseline, ClientName, Finding, ServerSpec, Snapshot } from "./types.js";
 
-export interface CommonOptions {
+export interface CommonOptions extends ConsentOptions {
   configs?: string[];
   clients?: ClientName[];
   baseline?: string;
@@ -50,17 +51,6 @@ export interface CommandResult {
 
 const DEFAULT_TIMEOUT = 30_000;
 
-async function ttyConfirm(question: string): Promise<boolean> {
-  if (!process.stdin.isTTY) return false;
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const answer = await rl.question(`${question} ${pc.dim("[y/N]")} `);
-    return /^y(es)?$/i.test(answer.trim());
-  } finally {
-    rl.close();
-  }
-}
-
 function makeOut(opts: CommonOptions) {
   if (opts.json) return () => {};
   return opts.out ?? ((line = "") => process.stdout.write(line + "\n"));
@@ -91,6 +81,22 @@ function discoverOrReport(opts: CommonOptions, out: (l?: string) => void) {
   });
   for (const e of errors) out(pc.yellow(`! ${oneLine(e)}`));
   return { servers, errors };
+}
+
+/** Ask before starting project-config servers. Declined ones come back as unverified results. */
+async function gate(
+  servers: ServerSpec[],
+  baseline: Baseline,
+  baselinePath: string,
+  opts: CommonOptions,
+  out: (l?: string) => void,
+): Promise<{ run: ServerSpec[]; declined: ServerResult[] }> {
+  const consent = await collectConsent(servers, baseline, opts, out);
+  if (consent.trustedChanged) saveBaseline(baselinePath, baseline);
+  return {
+    run: consent.allowed,
+    declined: consent.declined.map((s) => ({ serverId: s.id, error: "not started: launch was declined", findings: [] })),
+  };
 }
 
 function allFindings(snap: Snapshot, diff?: ServerDiff): Finding[] {
@@ -160,8 +166,9 @@ export async function initCommand(opts: ApproveOptions = {}): Promise<CommandRes
   }
 
   header(`Found ${servers.length} MCP server(s). Snapshotting tool definitions...`, out);
-  const snapped = await snapshotAll(servers, opts);
-  const results: ServerResult[] = [];
+  const { run, declined } = await gate(servers, baseline, baselinePath, opts, out);
+  const snapped = await snapshotAll(run, opts);
+  const results: ServerResult[] = [...declined];
   let changed = false;
 
   for (const { spec, snap, error } of snapped) {
@@ -226,8 +233,9 @@ export async function checkCommand(opts: CommonOptions = {}): Promise<CommandRes
   }
 
   header(`Checking ${servers.length} MCP server(s) against baseline...`, out);
-  const snapped = await snapshotAll(servers, opts);
-  const results: ServerResult[] = [];
+  const { run, declined } = await gate(servers, baseline, baselinePath, opts, out);
+  const snapped = await snapshotAll(run, opts);
+  const results: ServerResult[] = [...declined];
 
   for (const { spec, snap, error } of snapped) {
     if (!snap) {
@@ -281,8 +289,9 @@ export async function approveCommand(names: string[], opts: ApproveOptions = {})
     selected.push(...matches.filter((m) => matches.length === 1 || m.id === n));
   }
 
-  const snapped = await snapshotAll(selected, opts);
-  const results: ServerResult[] = [];
+  const { run, declined } = await gate(selected, baseline, baselinePath, opts, out);
+  const snapped = await snapshotAll(run, opts);
+  const results: ServerResult[] = [...declined];
   let changed = false;
 
   for (const { spec, snap, error } of snapped) {
@@ -325,8 +334,11 @@ export async function scanCommand(opts: CommonOptions = {}): Promise<CommandResu
   }
 
   header(`Scanning ${servers.length} MCP server(s)...`, out);
-  const snapped = await snapshotAll(servers, opts);
-  const results: ServerResult[] = [];
+  const baselinePath = opts.baseline ?? defaultBaselinePath();
+  const baseline = loadBaseline(baselinePath);
+  const { run, declined } = await gate(servers, baseline, baselinePath, opts, out);
+  const snapped = await snapshotAll(run, opts);
+  const results: ServerResult[] = [...declined];
   for (const { spec, snap, error } of snapped) {
     out();
     if (!snap) {

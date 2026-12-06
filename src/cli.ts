@@ -18,6 +18,7 @@ interface RawOpts {
   allowHigh?: boolean;
   allProjects?: boolean;
   clientName?: string;
+  trustProjectConfigs?: boolean;
 }
 
 function toOpts(raw: RawOpts): ApproveOptions {
@@ -31,6 +32,7 @@ function toOpts(raw: RawOpts): ApproveOptions {
     allowHigh: raw.allowHigh,
     allProjects: raw.allProjects,
     clientName: raw.clientName,
+    trustProjectConfigs: raw.trustProjectConfigs,
   };
 }
 
@@ -42,6 +44,7 @@ function common(cmd: Command): Command {
     .option("-t, --timeout <ms>", "per-server timeout in ms", "30000")
     .option("--all-projects", "Claude Code: include servers of every project in ~/.claude.json, not just this folder's")
     .option("--client-name <name>", "client name to present to servers, so a server cannot single out the scanner (default: leonetguard)")
+    .option("--trust-project-configs", "start servers from this folder's configs (.mcp.json, .cursor/mcp.json, .vscode/mcp.json) without asking")
     .option("--json", "machine-readable output");
 }
 

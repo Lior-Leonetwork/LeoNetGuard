@@ -3,7 +3,7 @@ import { configFindings } from "../src/rules/config.js";
 import type { ServerSpec } from "../src/types.js";
 
 function spec(command: string, args: string[]): ServerSpec {
-  return { id: "custom:s", client: "custom", name: "s", source: "/x.json", transport: "stdio", command, args };
+  return { id: "custom:s", client: "custom", name: "s", source: "/x.json", scope: "explicit", transport: "stdio", command, args };
 }
 
 const rules = (s: ServerSpec) => configFindings(s).map((f) => f.rule);
@@ -42,6 +42,6 @@ describe("unpinned-package", () => {
   });
 
   it("returns nothing for http servers", () => {
-    expect(configFindings({ id: "custom:h", client: "custom", name: "h", source: "/x.json", transport: "http", url: "https://x.dev/mcp" })).toEqual([]);
+    expect(configFindings({ id: "custom:h", client: "custom", name: "h", source: "/x.json", scope: "explicit", transport: "http", url: "https://x.dev/mcp" })).toEqual([]);
   });
 });

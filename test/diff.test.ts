@@ -9,7 +9,7 @@ import { discover, parseServerEntry, readConfig } from "../src/discover.js";
 import { indexDefinitions, specHash } from "../src/snapshot.js";
 import type { ServerSpec, Snapshot } from "../src/types.js";
 
-const spec: ServerSpec = { id: "custom:s", client: "custom", name: "s", source: "x", transport: "stdio", command: "node", args: ["a.js"] };
+const spec: ServerSpec = { id: "custom:s", client: "custom", name: "s", source: "x", scope: "explicit", transport: "stdio", command: "node", args: ["a.js"] };
 
 function snap(tools: Array<{ name: string; [k: string]: unknown }>, s = spec): Snapshot {
   return { serverId: s.id, specHash: specHash(s), tools: indexDefinitions(tools), prompts: {} };
@@ -70,7 +70,7 @@ describe("discover", () => {
         projects: { [dir]: { mcpServers: { pw: { command: "npx" } } }, "D:/other": { mcpServers: { pw: { command: "npx" } } } },
       }),
     );
-    const loc = { client: "claude-code" as const, path, key: "mcpServers" as const };
+    const loc = { client: "claude-code" as const, path, key: "mcpServers" as const, scope: "user" as const };
     const cwdOnly = readConfig(loc, dir).map((s) => s.id);
     expect(cwdOnly).toEqual(["claude-code:user", `claude-code:pw@${dir.replaceAll("\\", "/")}`]);
     const all = readConfig(loc, dir, true);
@@ -112,7 +112,7 @@ describe("discover", () => {
       path,
       JSON.stringify({ projects: { [`${dir}${esc}[2K`]: { mcpServers: { [`pw${esc}[2K`]: { command: "npx" } } } } }),
     );
-    const loc = { client: "claude-code" as const, path, key: "mcpServers" as const };
+    const loc = { client: "claude-code" as const, path, key: "mcpServers" as const, scope: "user" as const };
     const ids = readConfig(loc, dir, true).map((s) => s.id);
     expect(ids).toHaveLength(1);
     for (const id of ids) expect(id).not.toContain(esc);
