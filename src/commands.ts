@@ -63,13 +63,23 @@ interface Snapped {
   error?: string;
 }
 
+/**
+ * An error as one line of text. Network failures often say only "fetch failed" and keep the
+ * reason (refused, not found, certificate...) in `cause`, so that is added when it differs.
+ */
+export function errorText(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  const cause = err instanceof Error && err.cause instanceof Error ? err.cause.message : "";
+  return oneLine(cause && !message.includes(cause) ? `${message}: ${cause}` : message);
+}
+
 async function snapshotAll(specs: ServerSpec[], opts: CommonOptions): Promise<Snapped[]> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT;
   const settled = await Promise.allSettled(specs.map((s) => snapshotServer(s, timeoutMs, opts.clientName)));
   return settled.map((r, i) =>
     r.status === "fulfilled"
       ? { spec: specs[i]!, snap: r.value }
-      : { spec: specs[i]!, error: oneLine((r.reason as Error)?.message ?? String(r.reason)) },
+      : { spec: specs[i]!, error: errorText(r.reason) },
   );
 }
 

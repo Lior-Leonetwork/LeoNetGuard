@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { assertSafeDestination } from "./net.js";
+import { redactUrl } from "./redact.js";
 import { launchCwd, launchPath, resolveCommand } from "./resolve.js";
 import type { ServerSpec } from "./types.js";
 import { VERSION } from "./version.js";
@@ -25,6 +26,16 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise
       },
     );
   });
+}
+
+/** fetch reports a refused redirect as "fetch failed", with the reason only in the cause chain. */
+function mentionsRedirect(err: unknown): boolean {
+  let e = err;
+  for (let depth = 0; e && depth < 5; depth++) {
+    if (/redirect/i.test(e instanceof Error ? e.message : String(e))) return true;
+    e = e instanceof Error ? e.cause : undefined;
+  }
+  return false;
 }
 
 /**
@@ -56,6 +67,11 @@ export async function connect(spec: ServerSpec, timeoutMs: number, clientName = 
     await withTimeout(client.connect(transport), timeoutMs, `Connecting to ${spec.id}`);
   } catch (err) {
     await transport.close().catch(() => {});
+    if (spec.transport === "http" && mentionsRedirect(err)) {
+      throw new Error(
+        `${redactUrl(spec.url!)} answered with a redirect; LeoNetGuard does not follow redirects. Put the final URL in the config.`,
+      );
+    }
     throw err;
   }
 
