@@ -27,13 +27,22 @@ export interface ServerDiff {
   prompts: DefinitionDiff;
 }
 
+/**
+ * Read a key the server chose. Only own properties count: on a map loaded from the baseline
+ * file, `map["constructor"]` or `map["__proto__"]` would otherwise return something inherited.
+ */
+function own<T>(map: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(map, key) ? map[key] : undefined;
+}
+
 function fieldChanges(before: unknown, after: unknown): FieldChange[] {
   const b = (before ?? {}) as Record<string, unknown>;
   const a = (after ?? {}) as Record<string, unknown>;
   const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])].sort();
   const out: FieldChange[] = [];
   for (const k of keys) {
-    if (canonicalJson(b[k]) !== canonicalJson(a[k])) out.push({ field: k, before: b[k], after: a[k] });
+    const [bv, av] = [own(b, k), own(a, k)];
+    if (canonicalJson(bv) !== canonicalJson(av)) out.push({ field: k, before: bv, after: av });
   }
   return out;
 }
@@ -42,11 +51,11 @@ export function diffDefinitions(
   before: Record<string, DefinitionEntry>,
   after: Record<string, DefinitionEntry>,
 ): DefinitionDiff {
-  const added = Object.keys(after).filter((n) => !(n in before)).sort();
-  const removed = Object.keys(before).filter((n) => !(n in after)).sort();
+  const added = Object.keys(after).filter((n) => !Object.hasOwn(before, n)).sort();
+  const removed = Object.keys(before).filter((n) => !Object.hasOwn(after, n)).sort();
   const changed: DefinitionChange[] = [];
   for (const name of Object.keys(after).sort()) {
-    const b = before[name];
+    const b = own(before, name);
     const a = after[name]!;
     if (b && b.hash !== a.hash) changed.push({ name, fields: fieldChanges(b.raw, a.raw) });
   }

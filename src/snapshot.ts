@@ -20,9 +20,13 @@ export function specHash(spec: ServerSpec): string {
   });
 }
 
-/** Index definitions by name, hashing the full object (every field can carry instructions). */
+/**
+ * Index definitions by name, hashing the full object (every field can carry instructions).
+ * The map has no prototype: the server picks the names, and on a plain object a tool called
+ * `__proto__` would set the prototype and vanish instead of becoming an entry.
+ */
 export function indexDefinitions(items: Array<{ name: string }>): Record<string, DefinitionEntry> {
-  const out: Record<string, DefinitionEntry> = {};
+  const out = Object.create(null) as Record<string, DefinitionEntry>;
   for (const item of items) out[item.name] = { hash: hashValue(item), raw: item };
   return out;
 }
