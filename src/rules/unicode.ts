@@ -1,10 +1,11 @@
+import { BIDI_RANGES, PRIVATE_USE_RANGES, TAG_RANGES, ZERO_WIDTH_RANGES, rangeRegex } from "./charsets.js";
 import type { Rule, RuleHit } from "./types.js";
 
-const ZERO_WIDTH = /[​-‏⁠-⁤﻿᠎­]/gu;
-const BIDI = /[‪-‮⁦-⁩]/gu;
-// Unicode tag block U+E0000–U+E007F: invisible, but maps 1:1 to ASCII, so it can carry hidden text.
-const TAGS = /[\u{E0000}-\u{E007F}]+/gu;
-const PRIVATE_USE = /[-\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu;
+const ZERO_WIDTH = rangeRegex(ZERO_WIDTH_RANGES);
+const BIDI = rangeRegex(BIDI_RANGES);
+// Unicode tag block: invisible, but maps 1:1 to ASCII, so it can carry hidden text.
+const TAGS = rangeRegex(TAG_RANGES, true);
+const PRIVATE_USE = rangeRegex(PRIVATE_USE_RANGES);
 
 const LATIN = /\p{Script=Latin}/u;
 const CONFUSABLE_SCRIPTS = /[\p{Script=Cyrillic}\p{Script=Greek}]/u;

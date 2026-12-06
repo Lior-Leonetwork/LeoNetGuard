@@ -22,7 +22,7 @@ describe("canonical", () => {
   });
   it("keeps whitespace and invisible characters significant", () => {
     expect(hashValue({ d: "a b" })).not.toBe(hashValue({ d: "a  b" }));
-    expect(hashValue({ d: "ab" })).not.toBe(hashValue({ d: "a​b" }));
+    expect(hashValue({ d: "ab" })).not.toBe(hashValue({ d: `a${String.fromCodePoint(0x200b)}b` }));
   });
 });
 

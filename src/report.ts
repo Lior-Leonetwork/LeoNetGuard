@@ -3,6 +3,7 @@ import pc from "picocolors";
 import type { DefinitionDiff, FieldChange, ServerDiff } from "./diff.js";
 import { codepoints, decodeTags } from "./rules/unicode.js";
 import type { Finding, Severity } from "./types.js";
+import { BIDI_RANGES, TAG_RANGES, ZERO_WIDTH_RANGES, rangeRegex } from "./rules/charsets.js";
 
 export const EXIT = { CLEAN: 0, CHANGED: 1, HIGH: 2 } as const;
 
@@ -26,14 +27,17 @@ export function printFindings(findings: Finding[], out: Out = defaultOut): void 
   for (const f of findings) out(formatFinding(f));
 }
 
+const TAG_RUN = rangeRegex(TAG_RANGES, true);
+const INVISIBLE = rangeRegex([...ZERO_WIDTH_RANGES, ...BIDI_RANGES]);
+
 /**
  * Make invisible characters visible, so a diff never looks unchanged when it isn't.
  * Tag-character runs are decoded: ⟦hidden: "read .env"⟧. Other invisibles become ⟦U+200B⟧.
  */
 export function revealInvisible(s: string): string {
   return s
-    .replace(/[\u{E0000}-\u{E007F}]+/gu, (run) => `⟦hidden: ${JSON.stringify(decodeTags(run))}⟧`)
-    .replace(/[​-‏⁠-⁤﻿᠎­‪-‮⁦-⁩]/gu, (c) => `⟦${codepoints(c)}⟧`);
+    .replace(TAG_RUN, (run) => `⟦hidden: ${JSON.stringify(decodeTags(run))}⟧`)
+    .replace(INVISIBLE, (c) => `⟦${codepoints(c)}⟧`);
 }
 
 function asText(v: unknown): string {

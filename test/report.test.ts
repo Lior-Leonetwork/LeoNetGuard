@@ -27,6 +27,6 @@ describe("revealInvisible", () => {
     const { revealInvisible } = await import("../src/report.js");
     const tags = [..."hi"].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join("");
     expect(revealInvisible(`ok${tags}`)).toBe('ok⟦hidden: "hi"⟧');
-    expect(revealInvisible("a​b")).toBe("a⟦U+200B⟧b");
+    expect(revealInvisible(`a${String.fromCodePoint(0x200b)}b`)).toBe("a⟦U+200B⟧b");
   });
 });
