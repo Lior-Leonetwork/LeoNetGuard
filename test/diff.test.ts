@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { toBaselineServer } from "../src/baseline.js";
 import { canonicalJson, hashValue } from "../src/canonical.js";
@@ -61,7 +61,8 @@ describe("discover", () => {
   });
 
   it("reads Claude Code project servers: cwd only by default, all with allProjects", () => {
-    const dir = mkdtempSync(join(tmpdir(), "lng-"));
+    // The id carries the folder as spelled on disk (a temp dir can be a short path or a symlink).
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "lng-")));
     const path = join(dir, ".claude.json");
     writeFileSync(
       path,
@@ -87,8 +88,9 @@ describe("discover", () => {
     expect(errors).toEqual([]);
     expect(servers).toHaveLength(1);
     expect(servers[0]!.scope).toBe("project");
-    expect(servers[0]!.id).toBe(`vscode:dev@${resolve(dir).replaceAll("\\", "/")}`);
-    expect(servers[0]!.cwd).toBe(resolve(dir));
+    const real = realpathSync.native(dir);
+    expect(servers[0]!.id).toBe(`vscode:dev@${real.replaceAll("\\", "/")}`);
+    expect(servers[0]!.cwd).toBe(real);
   });
 
   it("leaves user and explicit configs without a folder in the id or a cwd", () => {

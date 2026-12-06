@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { oneLine } from "./sanitize.js";
@@ -42,7 +42,24 @@ export function defaultConfigLocations(cwd = process.cwd(), home = homedir()): C
   // VS Code: workspace
   locs.push({ client: "vscode", path: join(cwd, ".vscode", "mcp.json"), key: "servers", scope: "project" });
 
-  return locs;
+  // Started in the home folder, "this folder's config" and "the user's config" can be one file
+  // (~/.cursor/mcp.json). It is the user's own: keep the user entry, drop the project one.
+  const key = (p: string) => (process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p));
+  const userPaths = new Set(locs.filter((l) => l.scope === "user").map((l) => key(l.path)));
+  return locs.filter((l) => l.scope !== "project" || !userPaths.has(key(l.path)));
+}
+
+/**
+ * The folder as it is spelled on disk. `cd c:\work\app` and `cd C:\Work\App` are one folder on
+ * Windows and macOS; a project id built from the typed text would differ and ask for consent again.
+ */
+export function realFolder(dir: string): string {
+  const abs = resolve(dir);
+  try {
+    return realpathSync.native(abs);
+  } catch {
+    return abs;
+  }
 }
 
 function asStringRecord(v: unknown): Record<string, string> | undefined {
@@ -108,7 +125,7 @@ export function readConfig(loc: ConfigLocation, cwd = process.cwd(), allProjects
     if (loc.scope === "project") {
       // The folder is part of the id (and, through cwd, of the launch hash): the same server
       // name and command in another folder is another server, with its own consent and approval.
-      const folder = resolve(cwd);
+      const folder = realFolder(cwd);
       spec.id = `${loc.client}:${spec.name}@${oneLine(folder.replaceAll("\\", "/"))}`;
       if (spec.transport === "stdio" && !spec.cwd) spec.cwd = folder;
     }
@@ -118,17 +135,23 @@ export function readConfig(loc: ConfigLocation, cwd = process.cwd(), allProjects
   // ~/.claude.json also holds per-project servers under projects[<path>].mcpServers.
   // By default only the current directory's; with allProjects, every project's.
   // Ids carry the project path so the same server name in two projects never collides.
+  // For the current folder the path is spelled as for project configs (see realFolder), so a
+  // local-scope server and a .mcp.json server of the same name get the same id.
   if (loc.client === "claude-code" && loc.path.endsWith(".claude.json")) {
     const projects = serverMap(json, "projects");
+    const here = realFolder(cwd);
     for (const [projPath, proj] of Object.entries(projects)) {
-      const isCwd = resolve(projPath).toLowerCase() === resolve(cwd).toLowerCase();
+      const isCwd =
+        realFolder(projPath) === here ||
+        (process.platform === "win32" && resolve(projPath).toLowerCase() === resolve(cwd).toLowerCase());
       if (!isCwd && !allProjects) continue;
+      const folder = isCwd ? here : projPath;
       for (const [name, entry] of Object.entries(serverMap(proj, "mcpServers"))) {
         const spec = parseServerEntry(loc.client, name, entry, loc.path, loc.scope);
         if (!spec) continue;
-        spec.id = `claude-code:${spec.name}@${oneLine(projPath.replaceAll("\\", "/"))}`;
+        spec.id = `claude-code:${spec.name}@${oneLine(folder.replaceAll("\\", "/"))}`;
         // Claude Code starts project servers in the project directory.
-        if (spec.transport === "stdio" && !spec.cwd && existsSync(projPath)) spec.cwd = projPath;
+        if (spec.transport === "stdio" && !spec.cwd && existsSync(folder)) spec.cwd = folder;
         specs.push(spec);
       }
     }
@@ -153,6 +176,8 @@ export interface DiscoverOptions {
   configs?: string[];
   clients?: ClientName[];
   cwd?: string;
+  /** Home folder to look for user configs in (tests). Default: the real one. */
+  home?: string;
   /** Include Claude Code servers of every project in ~/.claude.json, not just the current directory's */
   allProjects?: boolean;
 }
@@ -176,18 +201,19 @@ export function discover(opts: DiscoverOptions = {}): DiscoverResult {
       }
     }
   } else {
-    locs.push(...defaultConfigLocations(cwd).filter((l) => !opts.clients?.length || opts.clients.includes(l.client)));
+    locs.push(...defaultConfigLocations(cwd, opts.home).filter((l) => !opts.clients?.length || opts.clients.includes(l.client)));
   }
-  const seen = new Set<string>();
   for (const loc of locs) {
     try {
       for (const spec of readConfig(loc, cwd, opts.allProjects)) {
-        // Same server name in global and project config of one client: project wins (read later).
-        if (seen.has(spec.id)) {
-          const i = servers.findIndex((s) => s.id === spec.id);
-          servers.splice(i, 1);
+        // Two entries with one id. Claude Code's local scope (~/.claude.json, projects[<folder>])
+        // and the folder's .mcp.json can both define a name: Claude Code uses the local one, and
+        // it is the user's own, so the project entry is dropped. Otherwise the one read later wins.
+        const at = servers.findIndex((s) => s.id === spec.id);
+        if (at >= 0) {
+          if (spec.scope === "project" && servers[at]!.scope === "user") continue;
+          servers.splice(at, 1);
         }
-        seen.add(spec.id);
         servers.push(spec);
       }
     } catch (err) {
