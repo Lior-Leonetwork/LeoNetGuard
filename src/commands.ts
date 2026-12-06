@@ -4,6 +4,7 @@ import { defaultBaselinePath, loadBaseline, saveBaseline, toBaselineServer } fro
 import { diffServer, touchedNames, type ServerDiff } from "./diff.js";
 import { discover } from "./discover.js";
 import { EXIT, header, printFindings, printServerDiff } from "./report.js";
+import { configFindings } from "./rules/config.js";
 import { maxSeverity, runRules } from "./rules/index.js";
 import { oneLine } from "./sanitize.js";
 import { snapshotServer } from "./snapshot.js";
@@ -172,7 +173,7 @@ export async function initCommand(opts: ApproveOptions = {}): Promise<CommandRes
     }
     const existing = baseline.servers[spec.id];
     const diff = existing ? diffServer(existing, snap) : undefined;
-    const findings = allFindings(snap);
+    const findings = [...allFindings(snap), ...configFindings(spec)];
 
     out(
       `  ${pc.bold(spec.id)}: ${Object.keys(snap.tools).length} tools, ${Object.keys(snap.prompts).length} prompts` +
@@ -235,7 +236,7 @@ export async function checkCommand(opts: CommonOptions = {}): Promise<CommandRes
       continue;
     }
     const diff = diffServer(baseline.servers[spec.id], snap);
-    const findings = diff.status === "unchanged" ? [] : allFindings(snap, diff);
+    const findings = diff.status === "unchanged" ? [] : [...allFindings(snap, diff), ...configFindings(spec)];
     printServerDiff(diff, out);
     if (findings.length) printFindings(findings, out);
     results.push({ serverId: spec.id, diff, findings });
@@ -333,7 +334,7 @@ export async function scanCommand(opts: CommonOptions = {}): Promise<CommandResu
       results.push({ serverId: spec.id, error, findings: [] });
       continue;
     }
-    const findings = allFindings(snap);
+    const findings = [...allFindings(snap), ...configFindings(spec)];
     out(`  ${pc.bold(spec.id)}: ${Object.keys(snap.tools).length} tools, ${Object.keys(snap.prompts).length} prompts`);
     if (findings.length) printFindings(findings, out);
     else out(`    ${pc.green("no findings")}`);

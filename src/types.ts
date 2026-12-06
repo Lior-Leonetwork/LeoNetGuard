@@ -49,7 +49,7 @@ export interface Finding {
   /** The matched text (hidden characters made visible) */
   match: string;
   serverId: string;
-  kind: "tool" | "prompt";
+  kind: "tool" | "prompt" | "config";
   name: string;
   /** JSON path of the field inside the definition, e.g. `inputSchema.properties.a.description` */
   field: string;
