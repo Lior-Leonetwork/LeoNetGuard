@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadBaseline } from "../src/baseline.js";
-import { checkCommand, initCommand, scanCommand } from "../src/commands.js";
+import { approveCommand, checkCommand, initCommand, scanCommand } from "../src/commands.js";
 
 const root = resolve(import.meta.dirname, "..");
 const serverPath = join(root, "demo", "rugpull-server.ts");
@@ -86,6 +86,38 @@ describe("demo rug pull", () => {
     const r = await initCommand({ ...quiet, configs: [config], baseline, confirm: async () => false });
     expect(r.servers[0]?.approved).toBe(false);
     expect(loadBaseline(baseline).servers).toEqual({});
+  });
+
+  it("init --yes never re-approves a server that changed", async () => {
+    await initCommand({ ...quiet, configs: [config], baseline, yes: true });
+    makeCalls(3);
+
+    const again = await initCommand({ ...quiet, configs: [config], baseline, yes: true });
+    expect(again.servers[0]?.approved).toBe(false);
+    expect(again.exitCode).toBe(2);
+
+    const check = await checkCommand({ ...quiet, configs: [config], baseline });
+    expect(check.exitCode).toBe(2);
+  });
+
+  it("approve --yes refuses HIGH findings unless --allow-high", async () => {
+    await initCommand({ ...quiet, configs: [config], baseline, yes: true });
+    makeCalls(3);
+
+    const refused = await approveCommand(["weather-demo"], { ...quiet, configs: [config], baseline, yes: true });
+    expect(refused.servers[0]?.approved).toBe(false);
+    expect(refused.exitCode).toBe(1);
+    expect((await checkCommand({ ...quiet, configs: [config], baseline })).exitCode).toBe(2);
+
+    const forced = await approveCommand(["weather-demo"], {
+      ...quiet,
+      configs: [config],
+      baseline,
+      yes: true,
+      allowHigh: true,
+    });
+    expect(forced.servers[0]?.approved).toBe(true);
+    expect((await checkCommand({ ...quiet, configs: [config], baseline })).exitCode).toBe(0);
   });
 });
 

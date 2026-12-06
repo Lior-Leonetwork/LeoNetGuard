@@ -26,6 +26,8 @@ export interface CommonOptions {
 
 export interface ApproveOptions extends CommonOptions {
   yes?: boolean;
+  /** With --yes: also approve servers that have HIGH findings */
+  allowHigh?: boolean;
   /** Override the interactive prompt (tests) */
   confirm?: (question: string) => Promise<boolean>;
 }
@@ -110,11 +112,18 @@ async function maybeApprove(
   findings: Finding[],
   out: (l?: string) => void,
 ): Promise<boolean> {
-  if (opts.yes) return true;
+  const high = maxSeverity(findings) === "high";
+  if (opts.yes) {
+    if (high && !opts.allowHigh) {
+      out(pc.red("  Not approved: HIGH findings. Review them. To approve anyway, add --allow-high."));
+      return false;
+    }
+    return true;
+  }
   if (opts.json && !opts.confirm) return false;
   const confirm = opts.confirm ?? ttyConfirm;
-  const warn = maxSeverity(findings) === "high" ? pc.red(" (has HIGH findings!)") : "";
-  const ok = await confirm(`  Approve ${pc.bold(snap.serverId)}${warn}?`);
+  const warn = high ? pc.red(" (has HIGH findings!)") : "";
+  const ok = await confirm(`  Approve ${pc.bold(oneLine(snap.serverId))}${warn}?`);
   if (!ok && !opts.confirm && !process.stdin.isTTY) {
     out(pc.dim("  Not a terminal: nothing approved. Re-run with --yes to approve without prompting."));
   }
@@ -173,8 +182,18 @@ export async function initCommand(opts: ApproveOptions = {}): Promise<CommandRes
     if (findings.length) printFindings(findings, out);
     else out(`    ${pc.green("no findings")}`);
 
-    const approved = diff?.status === "unchanged" ? true : await maybeApprove(opts, snap, findings, out);
-    if (approved && diff?.status !== "unchanged") {
+    if (diff?.status === "changed") {
+      out(
+        pc.yellow(
+          `    Changed since you approved it. init never re-approves a changed server: review the diff, then run \`leonetguard approve ${oneLine(spec.id)}\`.`,
+        ),
+      );
+      results.push({ serverId: spec.id, diff, findings, approved: false });
+      continue;
+    }
+
+    const approved = diff ? true : await maybeApprove(opts, snap, findings, out);
+    if (approved && !diff) {
       baseline.servers[spec.id] = toBaselineServer(snap);
       changed = true;
     }
@@ -187,7 +206,9 @@ export async function initCommand(opts: ApproveOptions = {}): Promise<CommandRes
   out(`Baseline: ${approvedCount}/${results.length} server(s) approved → ${pc.dim(baselinePath)}`);
 
   const high = results.some((r) => maxSeverity(r.findings) === "high");
-  return finish({ exitCode: high ? EXIT.HIGH : EXIT.CLEAN, servers: results, discoveryErrors: errors }, opts);
+  const drift = results.some((r) => r.diff?.status === "changed");
+  const exitCode = high ? EXIT.HIGH : drift ? EXIT.CHANGED : EXIT.CLEAN;
+  return finish({ exitCode, servers: results, discoveryErrors: errors }, opts);
 }
 
 // ---------------------------------------------------------------- check

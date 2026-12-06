@@ -15,6 +15,7 @@ interface RawOpts {
   timeout?: string;
   json?: boolean;
   yes?: boolean;
+  allowHigh?: boolean;
   allProjects?: boolean;
   clientName?: string;
 }
@@ -27,6 +28,7 @@ function toOpts(raw: RawOpts): ApproveOptions {
     timeoutMs: raw.timeout ? Number(raw.timeout) : undefined,
     json: raw.json,
     yes: raw.yes,
+    allowHigh: raw.allowHigh,
     allProjects: raw.allProjects,
     clientName: raw.clientName,
   };
@@ -61,6 +63,7 @@ const program = new Command()
 common(program.command("init"))
   .description("discover servers, snapshot their tools and prompts, run rules, approve each into the baseline")
   .option("-y, --yes", "approve every server without asking")
+  .option("--allow-high", "with --yes: also approve servers that have HIGH findings")
   .action((raw: RawOpts) => run(initCommand(toOpts(raw))));
 
 common(program.command("check"))
@@ -71,6 +74,7 @@ common(program.command("approve"))
   .argument("<server...>", "server name or <client>:<name> id")
   .description("accept a server's current definitions as its new baseline")
   .option("-y, --yes", "approve without asking")
+  .option("--allow-high", "with --yes: also approve servers that have HIGH findings")
   .action((names: string[], raw: RawOpts) => run(approveCommand(names, toOpts(raw))));
 
 common(program.command("scan"))
