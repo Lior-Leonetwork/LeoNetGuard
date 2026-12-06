@@ -1,11 +1,12 @@
 import type { DefinitionEntry, Finding, Severity } from "../types.js";
 import { concealment } from "./concealment.js";
+import { controlChars } from "./control-chars.js";
 import { hiddenTags } from "./hidden-tags.js";
 import { sensitivePaths } from "./sensitive-paths.js";
 import type { Rule } from "./types.js";
 import { unicode } from "./unicode.js";
 
-export const RULES: Rule[] = [hiddenTags, sensitivePaths, concealment, unicode];
+export const RULES: Rule[] = [hiddenTags, sensitivePaths, concealment, unicode, controlChars];
 
 export const SEVERITY_ORDER: Record<Severity, number> = { low: 0, medium: 1, high: 2 };
 

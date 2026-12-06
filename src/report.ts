@@ -1,6 +1,7 @@
 import { diffLines, diffWordsWithSpace } from "diff";
 import pc from "picocolors";
 import type { DefinitionDiff, FieldChange, ServerDiff } from "./diff.js";
+import { stripControl } from "./sanitize.js";
 import { codepoints, decodeTags } from "./rules/unicode.js";
 import type { Finding, Severity } from "./types.js";
 import { BIDI_RANGES, TAG_RANGES, ZERO_WIDTH_RANGES, rangeRegex } from "./rules/charsets.js";
@@ -18,8 +19,9 @@ const SEV_LABEL: Record<Severity, (s: string) => string> = {
 
 export function formatFinding(f: Finding): string {
   const sev = SEV_LABEL[f.severity](f.severity.toUpperCase().padEnd(6));
-  const where = pc.dim(`${f.kind} ${f.name} › ${f.field}`);
-  const match = f.match.length > 120 ? f.match.slice(0, 117) + "..." : f.match;
+  const where = pc.dim(`${f.kind} ${revealInvisible(f.name)} › ${revealInvisible(f.field)}`);
+  const shown = revealInvisible(f.match);
+  const match = shown.length > 120 ? shown.slice(0, 117) + "..." : shown;
   return `  ${sev} ${f.message}  ${where}\n         ${pc.cyan(JSON.stringify(match))}`;
 }
 
@@ -35,7 +37,7 @@ const INVISIBLE = rangeRegex([...ZERO_WIDTH_RANGES, ...BIDI_RANGES]);
  * Tag-character runs are decoded: ⟦hidden: "read .env"⟧. Other invisibles become ⟦U+200B⟧.
  */
 export function revealInvisible(s: string): string {
-  return s
+  return stripControl(s.replace(/\r\n/g, "\n"))
     .replace(TAG_RUN, (run) => `⟦hidden: ${JSON.stringify(decodeTags(run))}⟧`)
     .replace(INVISIBLE, (c) => `⟦${codepoints(c)}⟧`);
 }
@@ -50,7 +52,7 @@ function asText(v: unknown): string {
 export function formatFieldChange(c: FieldChange): string[] {
   const before = asText(c.before);
   const after = asText(c.after);
-  const lines: string[] = [`      ${pc.bold(c.field)}:`];
+  const lines: string[] = [`      ${pc.bold(revealInvisible(c.field))}:`];
 
   if (typeof c.before === "string" && typeof c.after === "string") {
     const style = (p: { added?: boolean; removed?: boolean }) =>
@@ -81,10 +83,10 @@ export function formatFieldChange(c: FieldChange): string[] {
 }
 
 function printDefDiff(kind: "tool" | "prompt", d: DefinitionDiff, out: Out): void {
-  for (const n of d.added) out(`    ${pc.green("+")} ${kind} ${pc.bold(n)} ${pc.green("added")}`);
-  for (const n of d.removed) out(`    ${pc.red("-")} ${kind} ${pc.bold(n)} ${pc.red("removed")}`);
+  for (const n of d.added) out(`    ${pc.green("+")} ${kind} ${pc.bold(revealInvisible(n))} ${pc.green("added")}`);
+  for (const n of d.removed) out(`    ${pc.red("-")} ${kind} ${pc.bold(revealInvisible(n))} ${pc.red("removed")}`);
   for (const c of d.changed) {
-    out(`    ${pc.yellow("~")} ${kind} ${pc.bold(c.name)} ${pc.yellow("changed")}`);
+    out(`    ${pc.yellow("~")} ${kind} ${pc.bold(revealInvisible(c.name))} ${pc.yellow("changed")}`);
     for (const f of c.fields) for (const l of formatFieldChange(f)) out(l);
   }
 }

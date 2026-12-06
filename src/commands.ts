@@ -5,6 +5,7 @@ import { diffServer, touchedNames, type ServerDiff } from "./diff.js";
 import { discover } from "./discover.js";
 import { EXIT, header, printFindings, printServerDiff } from "./report.js";
 import { maxSeverity, runRules } from "./rules/index.js";
+import { stripControl } from "./sanitize.js";
 import { snapshotServer } from "./snapshot.js";
 import type { ClientName, Finding, ServerSpec, Snapshot } from "./types.js";
 
@@ -74,7 +75,7 @@ async function snapshotAll(specs: ServerSpec[], opts: CommonOptions): Promise<Sn
   return settled.map((r, i) =>
     r.status === "fulfilled"
       ? { spec: specs[i]!, snap: r.value }
-      : { spec: specs[i]!, error: (r.reason as Error)?.message ?? String(r.reason) },
+      : { spec: specs[i]!, error: stripControl((r.reason as Error)?.message ?? String(r.reason)) },
   );
 }
 
@@ -121,7 +122,13 @@ async function maybeApprove(
 }
 
 function finish(result: CommandResult, opts: CommonOptions): CommandResult {
-  if (opts.json) process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+  if (opts.json) {
+    const json = JSON.stringify(result, null, 2).replace(
+      /[\x7f-\x9f]/g,
+      (c) => "\x5cu" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+    );
+    process.stdout.write(json + "\n");
+  }
   return result;
 }
 

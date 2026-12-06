@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { stripControl } from "./sanitize.js";
 import type { ClientName, ServerSpec } from "./types.js";
 
 export interface ConfigLocation {
@@ -59,7 +60,8 @@ export function parseServerEntry(
   if (!entry || typeof entry !== "object") return null;
   const e = entry as Record<string, unknown>;
   if (e.disabled === true) return null;
-  const base = { id: `${client}:${name}`, client, name, source };
+  const safeName = stripControl(name);
+  const base = { id: `${client}:${safeName}`, client, name: safeName, source };
 
   if (typeof e.command === "string") {
     const cwd = typeof e.cwd === "string" ? (isAbsolute(e.cwd) ? e.cwd : resolve(dirname(source), e.cwd)) : undefined;
