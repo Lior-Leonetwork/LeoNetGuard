@@ -35,6 +35,14 @@
     "model-context-protocol"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Lior-Leonetwork/LeoNetGuard.git"
+  },
+  "homepage": "https://github.com/Lior-Leonetwork/LeoNetGuard#readme",
+  "bugs": {
+    "url": "https://github.com/Lior-Leonetwork/LeoNetGuard/issues"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "commander": "^15.1.0",

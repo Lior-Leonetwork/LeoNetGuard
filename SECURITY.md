@@ -18,4 +18,4 @@ What it does to your machine:
 
 ## Reporting a vulnerability
 
-Please report security issues privately through GitHub's "Report a vulnerability" (Security tab) rather than a public issue. You'll get a reply within a few days.
+Please report security issues privately through GitHub's ["Report a vulnerability"](https://github.com/Lior-Leonetwork/LeoNetGuard/security/advisories/new) (Security tab) rather than a public issue. You'll get a reply within a few days.
