@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { formatFieldChange, formatFinding, printServerDiff, revealInvisible } from "../src/report.js";
+import { formatFieldChange, formatFinding, printServerDiff } from "../src/report.js";
 import type { ServerDiff } from "../src/diff.js";
 import { toSafeJson } from "../src/commands.js";
 import { controlChars } from "../src/rules/control-chars.js";
-import { oneLine, stripControl } from "../src/sanitize.js";
+import { oneLine, revealInvisible, stripControl } from "../src/sanitize.js";
 
 const ESC = String.fromCharCode(27);
 const CSI = String.fromCharCode(0x9b);

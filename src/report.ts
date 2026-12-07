@@ -4,8 +4,6 @@ import type { DefinitionDiff, FieldChange, ServerDiff } from "./diff.js";
 import { oneLine, revealInvisible } from "./sanitize.js";
 import type { Finding, Severity } from "./types.js";
 
-export { revealInvisible } from "./sanitize.js";
-
 export const EXIT = { CLEAN: 0, CHANGED: 1, HIGH: 2 } as const;
 
 type Out = (line?: string) => void;

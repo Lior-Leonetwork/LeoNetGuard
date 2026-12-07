@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatFieldChange } from "../src/report.js";
+import { revealInvisible } from "../src/sanitize.js";
 
 describe("formatFieldChange", () => {
   it("puts every line of a multi-line prose change on its own indented line", () => {
@@ -23,8 +24,7 @@ describe("formatFieldChange", () => {
 });
 
 describe("revealInvisible", () => {
-  it("decodes tag characters and labels zero-width characters", async () => {
-    const { revealInvisible } = await import("../src/report.js");
+  it("decodes tag characters and labels zero-width characters", () => {
     const tags = [..."hi"].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join("");
     expect(revealInvisible(`ok${tags}`)).toBe('ok⟦hidden: "hi"⟧');
     expect(revealInvisible(`a${String.fromCodePoint(0x200b)}b`)).toBe("a⟦U+200B⟧b");
