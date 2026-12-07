@@ -22,4 +22,16 @@ describe("pagination", () => {
     await expect(listAllTools(fakeClient("endless"), 1000)).rejects.toThrow(`more than ${MAX_PAGES} pages`);
     await expect(listAllPrompts(fakeClient("endless"), 1000)).rejects.toThrow(`more than ${MAX_PAGES} pages`);
   });
+
+  it("puts one deadline on the whole list, not on each page", async () => {
+    let served = 0;
+    const slow = async () => {
+      served++;
+      await new Promise((r) => setTimeout(r, 20));
+      return { tools: [{ name: `t${served}` }], prompts: [{ name: `p${served}` }], nextCursor: `c${served}` };
+    };
+    const client = { listTools: slow, listPrompts: slow } as unknown as Client;
+    await expect(listAllTools(client, 300)).rejects.toThrow(/tools\/list timed out after 300 ms \(\d+ pages fetched\)/);
+    expect(served).toBeLessThan(MAX_PAGES / 2);
+  });
 });

@@ -1,6 +1,6 @@
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { hashValue } from "./canonical.js";
-import { connect, withTimeout } from "./connect.js";
+import { connect } from "./connect.js";
 import type { DefinitionEntry, ServerSpec, Snapshot } from "./types.js";
 
 /**
@@ -40,14 +40,31 @@ async function listAll(
   fetchPage: (cursor?: string) => Promise<{ items: Array<{ name: string }>; nextCursor?: string }>,
 ): Promise<Array<{ name: string }>> {
   const all: Array<{ name: string }> = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const res = await withTimeout(fetchPage(cursor), timeoutMs, what);
-    all.push(...res.items);
-    cursor = res.nextCursor;
-    if (!cursor) return all;
+  let pages = 0;
+  const loop = async () => {
+    let cursor: string | undefined;
+    for (; pages < MAX_PAGES; ) {
+      const res = await fetchPage(cursor);
+      pages++;
+      all.push(...res.items);
+      cursor = res.nextCursor;
+      if (!cursor) return all;
+    }
+    throw new Error(`${what} returned more than ${MAX_PAGES} pages`);
+  };
+  // One deadline for the whole list: a slow server must not get a fresh timeout per page.
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`${what} timed out after ${timeoutMs} ms (${pages} pages fetched)`)),
+      timeoutMs,
+    );
+  });
+  try {
+    return await Promise.race([loop(), deadline]);
+  } finally {
+    clearTimeout(timer);
   }
-  throw new Error(`${what} returned more than ${MAX_PAGES} pages`);
 }
 
 export function listAllTools(client: Client, timeoutMs: number) {
