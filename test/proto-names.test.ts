@@ -1,13 +1,14 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { loadBaseline, saveBaseline, toBaselineServer } from "../src/baseline.js";
 import { hashValue } from "../src/canonical.js";
 import { diffServer, touchedNames } from "../src/diff.js";
 import { runRules } from "../src/rules/index.js";
 import { indexDefinitions, specHash } from "../src/snapshot.js";
 import type { ServerSpec, Snapshot } from "../src/types.js";
+import { cleanupTmp, tmpDir } from "./tmp.js";
+
+afterEach(cleanupTmp);
 
 const spec: ServerSpec = { id: "custom:s", client: "custom", name: "s", source: "x", scope: "explicit", transport: "stdio", command: "node", args: ["a.js"] };
 
@@ -54,7 +55,7 @@ describe("tools named like Object.prototype members", () => {
   });
 
   it("survive a baseline save and load, and then diff as unchanged", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "lng-proto-")), "baseline.json");
+    const path = join(tmpDir("lng-proto-"), "baseline.json");
     const current = snap([add, ...odd]);
     saveBaseline(path, { version: 1, servers: { [spec.id]: toBaselineServer(current) } });
     const loaded = loadBaseline(path).servers[spec.id]!;

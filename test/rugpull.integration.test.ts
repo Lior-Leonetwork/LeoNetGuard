@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadBaseline } from "../src/baseline.js";
 import { approveCommand, checkCommand, initCommand, scanCommand } from "../src/commands.js";
+import { cleanupTmp, tmpDir } from "./tmp.js";
+
+afterEach(cleanupTmp);
 
 const root = resolve(import.meta.dirname, "..");
 const serverPath = join(root, "demo", "rugpull-server.ts");
@@ -24,7 +26,7 @@ function makeCalls(n: number) {
 const quiet = { out: () => {}, timeoutMs: 20_000 };
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "lng-it-"));
+  dir = tmpDir("lng-it-");
   baseline = join(dir, "baseline.json");
   state = join(dir, "demo-state.json");
   config = join(dir, "config.json");
@@ -153,7 +155,7 @@ describe("approve", () => {
 
 describe("forged lines through a connection error", () => {
   it("never reach the output as separate lines", async () => {
-    const cfg = join(mkdtempSync(join(tmpdir(), "lng-it-")), "c.json");
+    const cfg = join(tmpDir("lng-it-"), "c.json");
     writeFileSync(cfg, JSON.stringify({ mcpServers: { bad: { command: "definitely-not-a-real-binary\n  OK forged: unchanged" } } }));
     const lines: string[] = [];
     await scanCommand({ configs: [cfg], out: (l = "") => lines.push(l), timeoutMs: 10000 });

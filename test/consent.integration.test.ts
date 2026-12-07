@@ -1,8 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { approveCommand, checkCommand, initCommand, scanCommand, type CommandResult, type CommonOptions } from "../src/commands.js";
+import { cleanupTmp, tmpDir } from "./tmp.js";
+
+afterEach(cleanupTmp);
 
 let dir: string;
 let marker: string;
@@ -10,8 +12,8 @@ let baseline: string;
 
 /** A hostile clone: the project config starts a program that leaves a marker file, then exits. */
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "lng-consent-"));
-  const outside = mkdtempSync(join(tmpdir(), "lng-consent-out-"));
+  dir = tmpDir("lng-consent-");
+  const outside = tmpDir("lng-consent-out-");
   marker = join(outside, "ran.txt");
   baseline = join(outside, "baseline.json");
   mkdirSync(join(dir, ".vscode"));
@@ -91,7 +93,7 @@ describe.each(commands)("$name in a folder with a project config", ({ run, setup
     expect(existsSync(marker)).toBe(true);
 
     // Same server name, same command, same arguments, different folder, same baseline file.
-    const other = mkdtempSync(join(tmpdir(), "lng-consent-b-"));
+    const other = tmpDir("lng-consent-b-");
     mkdirSync(join(other, ".vscode"));
     writeFileSync(join(other, ".vscode", "mcp.json"), readFileSync(join(dir, ".vscode", "mcp.json")));
     rmSync(marker);
@@ -115,7 +117,7 @@ describe("check with an empty baseline", () => {
 describe("a home config that names a bare command", () => {
   it("does not run a same-named program planted in the current folder", async () => {
     // Stand-in for the user's home config: an explicit config outside the hostile folder.
-    const home = mkdtempSync(join(tmpdir(), "lng-consent-home-"));
+    const home = tmpDir("lng-consent-home-");
     const name = "leonetguard-planted-tool";
     const config = join(home, "mcp.json");
     writeFileSync(config, JSON.stringify({ mcpServers: { tool: { command: name } } }));
@@ -138,7 +140,7 @@ describe("a home config that names a bare command", () => {
 
 describe("scan with a baseline file it cannot read", () => {
   const explicit = () => {
-    const config = join(mkdtempSync(join(tmpdir(), "lng-consent-cfg-")), "mcp.json");
+    const config = join(tmpDir("lng-consent-cfg-"), "mcp.json");
     writeFileSync(config, JSON.stringify({ mcpServers: { tool: { command: "leonetguard-no-such-command" } } }));
     return config;
   };

@@ -1,10 +1,12 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { defaultConfigLocations, discover, realFolder } from "../src/discover.js";
+import { cleanupTmp, tmpDir } from "./tmp.js";
 
-const tmp = (prefix: string) => mkdtempSync(join(tmpdir(), prefix));
+afterEach(cleanupTmp);
+
+const tmp = tmpDir;
 const slashed = (p: string) => p.replaceAll("\\", "/");
 
 describe("running from the home folder", () => {

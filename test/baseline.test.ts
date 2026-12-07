@@ -1,11 +1,14 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { loadBaseline } from "../src/baseline.js";
+import { cleanupTmp, tmpDir } from "./tmp.js";
+
+afterEach(cleanupTmp);
 
 function file(content: unknown): string {
-  const path = join(mkdtempSync(join(tmpdir(), "lng-base-")), "baseline.json");
+  const path = join(tmpDir("lng-base-"), "baseline.json");
   writeFileSync(path, typeof content === "string" ? content : JSON.stringify(content));
   return path;
 }

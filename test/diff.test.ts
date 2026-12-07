@@ -1,13 +1,15 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { toBaselineServer } from "../src/baseline.js";
 import { canonicalJson, hashValue } from "../src/canonical.js";
 import { diffServer } from "../src/diff.js";
 import { discover, parseServerEntry, readConfig } from "../src/discover.js";
 import { indexDefinitions, specHash } from "../src/snapshot.js";
 import type { ServerSpec, Snapshot } from "../src/types.js";
+import { cleanupTmp, tmpDir } from "./tmp.js";
+
+afterEach(cleanupTmp);
 
 const spec: ServerSpec = { id: "custom:s", client: "custom", name: "s", source: "x", scope: "explicit", transport: "stdio", command: "node", args: ["a.js"] };
 
@@ -62,7 +64,7 @@ describe("discover", () => {
 
   it("reads Claude Code project servers: cwd only by default, all with allProjects", () => {
     // The id carries the folder as spelled on disk (a temp dir can be a short path or a symlink).
-    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "lng-")));
+    const dir = realpathSync.native(tmpDir("lng-"));
     const path = join(dir, ".claude.json");
     writeFileSync(
       path,
@@ -81,7 +83,7 @@ describe("discover", () => {
   });
 
   it("gives project-config servers an id and a cwd that carry the folder", () => {
-    const dir = mkdtempSync(join(tmpdir(), "lng-"));
+    const dir = tmpDir("lng-");
     mkdirSync(join(dir, ".vscode"));
     writeFileSync(join(dir, ".vscode", "mcp.json"), JSON.stringify({ servers: { dev: { command: "node", args: ["s.js"] } } }));
     const { servers, errors } = discover({ cwd: dir, clients: ["vscode"] });
@@ -94,7 +96,7 @@ describe("discover", () => {
   });
 
   it("leaves user and explicit configs without a folder in the id or a cwd", () => {
-    const dir = mkdtempSync(join(tmpdir(), "lng-"));
+    const dir = tmpDir("lng-");
     const path = join(dir, "mcp.json");
     writeFileSync(path, JSON.stringify({ mcpServers: { one: { command: "node" } } }));
     const [user] = readConfig({ client: "cursor", path, key: "mcpServers", scope: "user" }, dir);
@@ -106,7 +108,7 @@ describe("discover", () => {
   });
 
   it("reads a custom config with mcpServers or servers", () => {
-    const dir = mkdtempSync(join(tmpdir(), "lng-"));
+    const dir = tmpDir("lng-");
     const a = join(dir, "a.json");
     const b = join(dir, "b.json");
     writeFileSync(a, JSON.stringify({ mcpServers: { one: { command: "node" } } }));
@@ -117,7 +119,7 @@ describe("discover", () => {
   });
 
   it("survives a malformed config whose error text contains escape sequences", () => {
-    const dir = mkdtempSync(join(tmpdir(), "lng-"));
+    const dir = tmpDir("lng-");
     const bad = join(dir, "bad.json");
     const good = join(dir, "good.json");
     writeFileSync(bad, `{"mcpServers": ${String.fromCharCode(27)}[2J oops`);
@@ -131,7 +133,7 @@ describe("discover", () => {
   it("gives ids without newlines or escapes", () => {
     const spec = parseServerEntry("cursor", "evil\nFAKE: unchanged", { command: "x" }, "/c/mcp.json");
     expect(spec?.id).not.toContain("\n");
-    const dir = mkdtempSync(join(tmpdir(), "lng-"));
+    const dir = tmpDir("lng-");
     const path = join(dir, ".claude.json");
     const esc = String.fromCharCode(27);
     writeFileSync(
