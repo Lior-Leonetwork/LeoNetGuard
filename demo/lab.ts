@@ -7,7 +7,7 @@
  * For each mode: fresh state + baseline -> init --yes -> normal use (3 calls, or wait for the
  * time trigger) -> check. Everything runs in a temp directory; nothing touches your real baseline.
  */
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,7 +36,18 @@ function setup(mode: Mode) {
 }
 
 export async function runMode(mode: Mode, verbose = false): Promise<Run[]> {
-  const { env, config, baseline } = setup(mode);
+  const { dir, env, config, baseline } = setup(mode);
+  try {
+    return await runIn(mode, verbose, env, config, baseline);
+  } finally {
+    // The lab leaves nothing behind. A just-stopped server can still hold a file for a moment on Windows.
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+async function runIn(mode: Mode, verbose: boolean, env: Record<string, string>, config: string, baseline: string): Promise<Run[]> {
   const quiet = { out: () => {}, timeoutMs: 20_000 };
   const loud = { timeoutMs: 20_000 };
 
