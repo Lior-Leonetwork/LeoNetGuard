@@ -9,8 +9,6 @@ npx leonetguard check    # later (or in CI / a git hook): did anything change?
 
 It is a small command-line tool (TypeScript, MIT). It runs on your machine, sends nothing anywhere, and in v0.1 it never calls a server's tools: it only lists them.
 
-> **Not on npm yet.** Until the first release is published, the `npx leonetguard` and `npm install -g leonetguard` commands below will not work. [Install from source](#install) instead.
-
 **Contents:** [The problem](#the-problem) · [Install](#install) · [Quick start](#quick-start) · [What it does](#what-it-does) · [Commands](#commands) · [CI and git hooks](#ci-and-git-hooks) · [Claude Code](#use-it-from-claude-code) · [Demo rug pull](#try-the-demo-rug-pull) · [Safe to run](#safe-to-run) · [Limits](#limits) · [Working on the code](#working-on-the-code)
 
 ## The problem
@@ -28,7 +26,7 @@ npx leonetguard init            # no install: run it straight from npm
 npm install -g leonetguard      # or install it once, then use `leonetguard ...`
 ```
 
-**Install from source** (the only way until the package is on npm):
+**Install from source:**
 
 ```bash
 git clone https://github.com/Lior-Leonetwork/LeoNetGuard.git && cd LeoNetGuard
@@ -37,7 +35,7 @@ npm link                        # puts `leonetguard` on your PATH
 leonetguard --version
 ```
 
-Without `npm link`, run it as `node /path/to/LeoNetGuard/dist/cli.js ...`. Wherever this README says `npx leonetguard`, use `leonetguard` instead.
+Without `npm link`, run it as `node /path/to/LeoNetGuard/dist/cli.js ...`.
 
 ## Quick start
 
