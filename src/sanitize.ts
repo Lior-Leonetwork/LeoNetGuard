@@ -1,5 +1,5 @@
 import { BIDI_RANGES, CONTROL_RANGES, TAG_RANGES, ZERO_WIDTH_RANGES, rangeRegex } from "./rules/charsets.js";
-import { codepoints, decodeTags } from "./rules/unicode.js";
+import { SELECTOR_RUN, codepoints, decodeTags, flaggedSelectorRun } from "./rules/unicode.js";
 
 const CONTROL = rangeRegex(CONTROL_RANGES);
 
@@ -23,7 +23,11 @@ const INVISIBLE = rangeRegex([...ZERO_WIDTH_RANGES, ...BIDI_RANGES]);
 export function revealInvisible(s: string): string {
   return stripControl(s.replace(/\r\n/g, "\n"))
     .replace(TAG_RUN, (run) => `⟦hidden: ${JSON.stringify(decodeTags(run))}⟧`)
-    .replace(INVISIBLE, (c) => `⟦${codepoints(c)}⟧`);
+    .replace(INVISIBLE, (c) => `⟦${codepoints(c)}⟧`)
+    .replace(SELECTOR_RUN, (run, offset: number, whole: string) => {
+      const before = [...whole.slice(Math.max(0, offset - 2), offset)].pop();
+      return flaggedSelectorRun(run, before) ? [...run].map((c) => `⟦${codepoints(c)}⟧`).join("") : run;
+    });
 }
 
 /**

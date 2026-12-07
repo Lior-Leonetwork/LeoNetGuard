@@ -92,6 +92,19 @@ describe("hidden-unicode", () => {
     const fake = `p${String.fromCodePoint(0x430)}ypal`; // Cyrillic letter that looks like Latin "a"
     expect(unicode.check(`Login to ${fake}`)[0]?.match).toBe(fake);
   });
+  it("flags variation selectors that can carry hidden bytes, not plain emoji presentation", () => {
+    const vs = (cp: number) => String.fromCodePoint(cp);
+    const heart = `${vs(0x2764)}${vs(0xfe0f)}`;
+    expect(unicode.check(`I love it ${heart}`)).toEqual([]);
+    expect(unicode.check(`${vs(0x2764)}${vs(0xfe0e)}`)).toEqual([]);
+    const hidden = [...Array(8).keys()].map((i) => vs(0xe0100 + i)).join("");
+    const supplementary = unicode.check(`a${hidden}`);
+    expect(supplementary).toHaveLength(8);
+    expect(supplementary[0]?.severity).toBe("high");
+    expect(unicode.check(`a${vs(0xfe0f)}${vs(0xfe0f)}`)).toHaveLength(1);
+    expect(unicode.check(`a${vs(0xfe03)}`)).toHaveLength(1);
+    expect(unicode.check(`${vs(0xfe0f)}x`)).toHaveLength(1);
+  });
   it("leaves normal non-Latin text alone", () => {
     expect(unicode.check("Привет мир, hello world, שלום")).toEqual([]);
   });

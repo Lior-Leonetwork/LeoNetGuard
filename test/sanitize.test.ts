@@ -19,6 +19,22 @@ describe("stripControl", () => {
 });
 
 describe("output cannot be tampered with", () => {
+  it("revealInvisible shows variation selectors but leaves emoji presentation alone", () => {
+    const vs = (cp: number) => String.fromCodePoint(cp);
+    const heart = `${vs(0x2764)}${vs(0xfe0f)}`;
+    expect(revealInvisible(heart)).toBe(heart);
+    expect(oneLine(`a${vs(0xe0100)}${vs(0xe0101)}`)).toBe("a⟦U+E0100⟧⟦U+E0101⟧");
+    expect(revealInvisible(`a${vs(0xfe0f)}${vs(0xfe0f)}`)).toBe("a⟦U+FE0F⟧⟦U+FE0F⟧");
+    expect(revealInvisible(`a${vs(0xfe01)}`)).toBe("a⟦U+FE01⟧");
+  });
+  it("toSafeJson escapes supplementary variation selectors but keeps emoji presentation raw", () => {
+    const heart = `${String.fromCodePoint(0x2764)}${String.fromCodePoint(0xfe0f)}`;
+    const hidden = String.fromCodePoint(0xe0100);
+    const text = toSafeJson({ a: heart, b: hidden });
+    expect(text).toContain(heart);
+    expect(text).not.toContain(hidden);
+    expect(JSON.parse(text)).toEqual({ a: heart, b: hidden });
+  });
   it("revealInvisible also neutralizes control characters, and does not flag Windows line endings", () => {
     expect(revealInvisible(`x${ESC}[1A`)).toBe("x⟦U+001B⟧[1A");
     expect(revealInvisible("a\r\nb")).toBe("a\nb");

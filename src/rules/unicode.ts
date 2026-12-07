@@ -1,4 +1,12 @@
-import { BIDI_RANGES, PRIVATE_USE_RANGES, TAG_RANGES, ZERO_WIDTH_RANGES, rangeRegex } from "./charsets.js";
+import {
+  BIDI_RANGES,
+  CONTROL_RANGES,
+  PRIVATE_USE_RANGES,
+  TAG_RANGES,
+  VARIATION_SELECTOR_RANGES,
+  ZERO_WIDTH_RANGES,
+  rangeRegex,
+} from "./charsets.js";
 import type { Rule, RuleHit } from "./types.js";
 
 const ZERO_WIDTH = rangeRegex(ZERO_WIDTH_RANGES);
@@ -6,6 +14,47 @@ const BIDI = rangeRegex(BIDI_RANGES);
 // Unicode tag block: invisible, but maps 1:1 to ASCII, so it can carry hidden text.
 const TAGS = rangeRegex(TAG_RANGES, true);
 const PRIVATE_USE = rangeRegex(PRIVATE_USE_RANGES);
+export const SELECTOR_RUN = rangeRegex(VARIATION_SELECTOR_RANGES, true);
+
+const NOT_VISIBLE = rangeRegex([
+  ...ZERO_WIDTH_RANGES,
+  ...BIDI_RANGES,
+  ...TAG_RANGES,
+  ...CONTROL_RANGES,
+  ...VARIATION_SELECTOR_RANGES,
+  [0x09, 0x0a],
+  [0x20, 0x20],
+  [0xa0, 0xa0],
+  [0x2000, 0x200a],
+  [0x2028, 0x2029],
+  [0x3000, 0x3000],
+]);
+
+/**
+ * Decide whether a run of variation selectors is suspicious. Only a single U+FE0E or U+FE0F
+ * directly after a visible character (text / emoji presentation) is normal; everything else
+ * (any other selector, any run of two or more) can carry hidden bytes.
+ * `before` is the code point just before the run, if any.
+ */
+export function flaggedSelectorRun(run: string, before: string | undefined): boolean {
+  const cps = [...run];
+  if (cps.length !== 1) return true;
+  const cp = cps[0]!.codePointAt(0)!;
+  if (cp !== 0xfe0e && cp !== 0xfe0f) return true;
+  if (before === undefined) return true;
+  NOT_VISIBLE.lastIndex = 0;
+  return NOT_VISIBLE.test(before);
+}
+
+/** Variation selectors worth reporting, one entry per selector character. */
+export function flaggedSelectors(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(SELECTOR_RUN)) {
+    const before = [...text.slice(Math.max(0, m.index! - 2), m.index!)].pop();
+    if (flaggedSelectorRun(m[0], before)) out.push(...m[0]);
+  }
+  return out;
+}
 
 const LATIN = /\p{Script=Latin}/u;
 const CONFUSABLE_SCRIPTS = /[\p{Script=Cyrillic}\p{Script=Greek}]/u;
@@ -42,6 +91,16 @@ export const unicode: Rule = {
       ...hitsFor(text, BIDI, "Bidirectional override character"),
       ...hitsFor(text, PRIVATE_USE, "Private-use character"),
     ];
+
+    const selectors = new Map<string, number>();
+    for (const ch of flaggedSelectors(text)) selectors.set(ch, (selectors.get(ch) ?? 0) + 1);
+    for (const [ch, n] of selectors) {
+      hits.push({
+        severity: "high",
+        message: `Variation selector (can carry hidden bytes) (${n}x)`,
+        match: codepoints(ch),
+      });
+    }
 
     for (const m of text.matchAll(TAGS)) {
       const decoded = decodeTags(m[0]);

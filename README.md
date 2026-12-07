@@ -24,7 +24,7 @@ LeoNetGuard compares definitions by hash against the version you approved. That 
   - hidden tags: `<IMPORTANT>`, `<SYSTEM>`, HTML and markdown comments
   - sensitive paths: `~/.ssh`, `id_rsa`, `.env`, `mcp.json`, `~/.aws`, `.npmrc` ...
   - concealment: "do not tell the user", "without asking", "ignore previous instructions"
-  - hidden Unicode: zero-width, bidi overrides, tag-character smuggling (decoded for you), homoglyphs
+  - hidden Unicode: zero-width, bidi overrides, variation selectors, tag-character smuggling (decoded for you), homoglyphs
   - terminal control characters: escape codes that could erase or rewrite what you see
   - the launch command itself: secrets in plain text (`secret-in-config`, medium; the value is never printed) and `npx`/`bunx`/`uvx`/`pipx` packages not pinned to a version (`unpinned-package`, low)
 

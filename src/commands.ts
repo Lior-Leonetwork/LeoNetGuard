@@ -4,7 +4,7 @@ import { collectConsent, type ConsentOptions } from "./consent.js";
 import { diffServer, touchedNames, type ServerDiff } from "./diff.js";
 import { discover } from "./discover.js";
 import { EXIT, header, printFindings, printServerDiff } from "./report.js";
-import { BIDI_RANGES, PRIVATE_USE_RANGES, TAG_RANGES, ZERO_WIDTH_RANGES, rangeRegex } from "./rules/charsets.js";
+import { BIDI_RANGES, PRIVATE_USE_RANGES, TAG_RANGES, VARIATION_SELECTOR_RANGES, ZERO_WIDTH_RANGES, rangeRegex } from "./rules/charsets.js";
 import { configFindings } from "./rules/config.js";
 import { maxSeverity, runRules } from "./rules/index.js";
 import { ttyConfirm } from "./prompt.js";
@@ -157,8 +157,10 @@ async function maybeApprove(
   return ok;
 }
 
+// Only the supplementary selectors (U+E0100..): U+FE0x stay raw in JSON, emoji need them.
+const SUPPLEMENTARY_SELECTORS = VARIATION_SELECTOR_RANGES.filter(([a]) => a > 0xffff);
 // DEL and the C1 block, plus everything a reader cannot see: zero-width, bidi, tag and private-use.
-const JSON_UNSAFE = rangeRegex([[0x7f, 0x9f], ...ZERO_WIDTH_RANGES, ...BIDI_RANGES, ...TAG_RANGES, ...PRIVATE_USE_RANGES]);
+const JSON_UNSAFE = rangeRegex([[0x7f, 0x9f], ...ZERO_WIDTH_RANGES, ...BIDI_RANGES, ...TAG_RANGES, ...PRIVATE_USE_RANGES, ...SUPPLEMENTARY_SELECTORS]);
 
 /**
  * JSON for --json output. JSON.stringify escapes the C0 controls; DEL, the C1 block and invisible

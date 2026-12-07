@@ -26,6 +26,15 @@ export const PRIVATE_USE_RANGES: readonly Range[] = [
   [0x100000, 0x10fffd],
 ];
 
+/**
+ * Variation selectors can carry hidden bytes. A lone U+FE0E / U+FE0F after a visible character is
+ * ordinary text / emoji presentation and is not suspicious; see `flaggedSelectorRun` in unicode.ts.
+ */
+export const VARIATION_SELECTOR_RANGES: readonly Range[] = [
+  [0xfe00, 0xfe0f],
+  [0xe0100, 0xe01ef],
+];
+
 /** C0 controls except tab (0x09) and newline (0x0a), plus DEL and the C1 controls. */
 export const CONTROL_RANGES: readonly Range[] = [
   [0x00, 0x08],
