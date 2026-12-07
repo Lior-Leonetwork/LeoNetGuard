@@ -3,7 +3,7 @@ import { assertSafeDestination, isBlockedAddress } from "../src/net.js";
 
 describe("isBlockedAddress", () => {
   it("blocks link-local and cloud metadata addresses", () => {
-    for (const a of ["169.254.169.254", "169.254.0.1", "fe80::1", "fd00:ec2::254", "100.100.100.200", "::ffff:169.254.169.254"]) {
+    for (const a of ["169.254.169.254", "169.254.0.1", "fe80::1", "fd00:ec2::254", "100.100.100.200", "168.63.129.16", "fd20:ce::254", "::ffff:169.254.169.254"]) {
       expect(isBlockedAddress(a), a).toBe(true);
     }
   });

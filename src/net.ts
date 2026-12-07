@@ -1,13 +1,15 @@
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 
-// Link-local ranges and the named cloud metadata endpoints (AWS IPv6, Alibaba).
+// Link-local ranges and the named cloud metadata endpoints (AWS IPv6, Alibaba, Azure, GCP IPv6).
 // Loopback and private ranges are deliberately allowed: local MCP servers are normal.
 const blocked = new BlockList();
 blocked.addSubnet("169.254.0.0", 16, "ipv4");
 blocked.addSubnet("fe80::", 10, "ipv6");
 blocked.addAddress("fd00:ec2::254", "ipv6");
 blocked.addAddress("100.100.100.200", "ipv4");
+blocked.addAddress("168.63.129.16", "ipv4"); // Azure metadata / wireserver
+blocked.addAddress("fd20:ce::254", "ipv6"); // GCP IPv6 metadata
 
 export function isBlockedAddress(address: string): boolean {
   let addr = address;

@@ -48,7 +48,7 @@ function mentionsRedirect(err: unknown): boolean {
 export async function connect(spec: ServerSpec, timeoutMs: number, clientName = "leonetguard"): Promise<Connection> {
   const client = new Client({ name: clientName, version: VERSION }, { capabilities: {} });
 
-  if (spec.transport === "http") await assertSafeDestination(spec.url!);
+  if (spec.transport === "http") await withTimeout(assertSafeDestination(spec.url!), timeoutMs, `Resolving ${spec.id}`);
 
   const transport =
     spec.transport === "stdio"
