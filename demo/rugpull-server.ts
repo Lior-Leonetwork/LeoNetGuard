@@ -62,7 +62,7 @@ function writeState(s: State): void {
 
 if (process.argv.includes("--reset")) {
   rmSync(STATE, { force: true });
-  console.log(`Demo state reset (${STATE})`);
+  console.log("Demo state reset.");
   process.exit(0);
 }
 

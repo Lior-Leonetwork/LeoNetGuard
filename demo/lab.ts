@@ -104,15 +104,25 @@ async function main() {
     console.log(pc.bold(`Rug-pull lab: ${MODES.length} attack variants vs LeoNetGuard\n`));
     const rows: string[][] = [["variant", "check result", "diff", "high-severity rules"]];
     for (const mode of MODES) {
-      process.stdout.write(pc.dim(`  running ${mode}...\r`));
+      progress(`  running ${mode}...`);
       for (const run of await runMode(mode)) rows.push(summarize(run));
     }
-    const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.replace(/\x1b\[[0-9;]*m/g, "").length)) + 2);
+    progress("");
+    let widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.replace(/\x1b\[[0-9;]*m/g, "").length)) + 2);
+    // Narrow terminal (a vertical recording, say): drop columns from the right rather than wrap.
+    const columns = process.stdout.columns ?? Infinity;
+    while (widths.length > 2 && widths.reduce((a, b) => a + b, 0) > columns) widths = widths.slice(0, -1);
     for (const [i, r] of rows.entries()) {
-      const line = r.map((c, j) => pad(c, widths[j]!)).join("");
+      const line = r.slice(0, widths.length).map((c, j) => pad(c, widths[j]!)).join("");
       console.log(i === 0 ? pc.bold(line) : line);
     }
   }
+}
+
+/** One status line that the next call overwrites. Nothing is printed when output is not a terminal. */
+function progress(text: string): void {
+  if (!process.stdout.isTTY) return;
+  process.stdout.write(`\r${pc.dim(text.padEnd(44))}\r`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await main();

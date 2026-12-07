@@ -9,6 +9,10 @@ npx leonetguard check    # later (or in CI / a git hook): did anything change?
 
 It is a small command-line tool (TypeScript, MIT). It runs on your machine, sends nothing anywhere, and in v0.1 it never calls a server's tools: it only lists them.
 
+<p align="center">
+  <img src="assets/demo.gif" width="320" alt="LeoNetGuard approves a clean demo server, the server changes its tool after three calls, and leonetguard check shows the poisoned description and five HIGH findings">
+</p>
+
 **Contents:** [The problem](#the-problem) · [Install](#install) · [Quick start](#quick-start) · [What it does](#what-it-does) · [Commands](#commands) · [CI and git hooks](#ci-and-git-hooks) · [Claude Code](#use-it-from-claude-code) · [Demo rug pull](#try-the-demo-rug-pull) · [Safe to run](#safe-to-run) · [Limits](#limits) · [Working on the code](#working-on-the-code)
 
 ## The problem
@@ -207,6 +211,10 @@ npx tsx src/cli.ts check -c demo/demo-config.json    # the swap, in red, exit co
 ```
 
 ### The rug-pull lab
+
+<p align="center">
+  <img src="assets/lab.gif" width="320" alt="The rug-pull lab: five attack variants are caught, the fingerprint variant is missed until --client-name is used">
+</p>
 
 `npm run demo:lab` runs six attack variants of the demo server through `init` → normal use → `check`:
 
